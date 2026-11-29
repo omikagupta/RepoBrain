@@ -4,8 +4,9 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { setApiSession } from '../api/client'
 import { Busy } from '../ui'
+import { publicDemo } from '../api/pages'
 
-export const hosted = import.meta.env.VITE_DEPLOYMENT_MODE === 'hosted'
+export const hosted = !publicDemo && import.meta.env.VITE_DEPLOYMENT_MODE === 'hosted'
 const url = import.meta.env.VITE_SUPABASE_URL
 const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY
 // The publishable key is a public project identifier, never a service role key.

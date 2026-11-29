@@ -28,6 +28,7 @@ export default defineConfig(({ mode, command }) => {
     },
   }
   return {
+    ...(mode === 'pages' ? { base: './', envPrefix: 'REPOBRAIN_PAGES_UNUSED_' } : {}),
     plugins: [react(), tailwindcss(), ...(hosted ? [hostedPolicy] : [])],
     server: {
       host: '127.0.0.1',

@@ -2,6 +2,7 @@ import type {
   Answer, Direction, GraphSummary, Mode, Neighborhood, NodeKind, NodePage,
   Readiness, Relationship, SearchResponse, Snapshot, SourceWindow,
 } from './contracts'
+import { pages, publicDemo } from './pages'
 
 const base = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '')
 let accessToken: string | undefined
@@ -47,6 +48,7 @@ function errorFields(body: unknown) {
 }
 
 async function request<T>(path: string, signal?: AbortSignal, payload?: object, method = payload ? 'POST' : 'GET'): Promise<T> {
+  if (publicDemo) throw new ApiError(405, 'demo_read_only', null, 'This operation is unavailable in the public demo.')
   let response: Response
   const token = accessToken
   try {
@@ -97,21 +99,23 @@ export const api = {
   removeWorkspace: () => request<void>('/workspace', undefined, undefined, 'DELETE'),
   removeAccount: () => request<void>('/workspace/account', undefined, undefined, 'DELETE'),
   ingest: (repository: string, ref?: string) => request<Snapshot>('/repositories/ingestions', undefined, { repository, ref }),
-  snapshot: (id: string, signal?: AbortSignal) => request<Snapshot>('/ingestions/' + encodeURIComponent(id), signal),
-  readiness: (id: string, signal?: AbortSignal) => request<Readiness>(scope(id) + '/readiness', signal),
-  summary: (id: string, signal?: AbortSignal) => request<GraphSummary>(scope(id) + '/graph', signal),
+  snapshot: (id: string, signal?: AbortSignal) => publicDemo ? pages.snapshot(id, signal) : request<Snapshot>('/ingestions/' + encodeURIComponent(id), signal),
+  readiness: (id: string, signal?: AbortSignal) => publicDemo ? pages.readiness(id, signal) : request<Readiness>(scope(id) + '/readiness', signal),
+  summary: (id: string, signal?: AbortSignal) => publicDemo ? pages.summary(id, signal) : request<GraphSummary>(scope(id) + '/graph', signal),
   nodes: (id: string, filter: { kind: NodeKind | ''; name: string; path: string; cursor: string | null }, signal?: AbortSignal) =>
-    request<NodePage>(withQuery(scope(id) + '/nodes', [
+    publicDemo ? pages.nodes(id, filter, signal) : request<NodePage>(withQuery(scope(id) + '/nodes', [
       ['limit', 24], ['kind', filter.kind], ['qualified_name_prefix', filter.name], ['path', filter.path], ['cursor', filter.cursor],
     ]), signal),
   neighborhood: (id: string, node: string, direction: Direction, depth: 1 | 2, relationships: Relationship[], signal?: AbortSignal) =>
-    request<Neighborhood>(withQuery(scope(id) + '/neighborhood', [
+    publicDemo ? pages.neighborhood(id, node, direction, depth, relationships, signal) : request<Neighborhood>(withQuery(scope(id) + '/neighborhood', [
       ['node_id', node], ['direction', direction], ['depth', depth], ...relationships.map((value): [string, Relationship] => ['relationship', value]),
     ]), signal),
   source: (id: string, path: string, start: number | null, end: number | null, signal?: AbortSignal) =>
-    request<SourceWindow>(withQuery(scope(id) + '/source', [['path', path], ['start_line', start], ['end_line', end]]), signal),
+    publicDemo ? pages.source(id, path, start, end, signal)
+      : request<SourceWindow>(withQuery(scope(id) + '/source', [['path', path], ['start_line', start], ['end_line', end]]), signal),
   search: (id: string, mode: Mode, q: string, limit: number, signal?: AbortSignal) =>
-    request<SearchResponse>(withQuery(scope(id) + '/search/' + mode, [['q', q], ['limit', limit]]), signal),
+    publicDemo && mode === 'lexical' ? pages.search(id, q, limit, signal)
+      : request<SearchResponse>(withQuery(scope(id) + '/search/' + mode, [['q', q], ['limit', limit]]), signal),
   answer: (id: string, question: string, mode: Mode, signal?: AbortSignal) =>
     request<Answer>(scope(id) + '/answer', signal, { question, retrieval_mode: mode }),
 }

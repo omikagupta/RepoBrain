@@ -13,6 +13,7 @@ import { WorkspacePage } from './features/workspace'
 import { SourcePage } from './features/source'
 import { ResearchPage } from './features/research'
 import { useDemo } from './features/demo'
+import { publicDemo } from './api/pages'
 
 const GraphPage = lazy(() => import('./features/graph').then(({ GraphPage }) => ({ default: GraphPage })))
 
@@ -87,7 +88,10 @@ function Shell({ snapshot, id, children }: { snapshot?: Snapshot; id?: string; c
             try { localStorage.setItem('repobrain.theme', next) } catch { /* preference is optional */ }
           }}>{theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}</button></div>
       </header>
-      <main id="workspace-main" className="main" tabIndex={-1}>{children}</main>
+      <main id="workspace-main" className="main" tabIndex={-1}>
+        {publicDemo && <p className="notice">Public interactive demo · Browsing the pinned Tomli snapshot in your browser. No account or backend is required. <a href={import.meta.env.BASE_URL + 'TOMLI-LICENSE.txt'}>Tomli license</a></p>}
+        {children}
+      </main>
     </div>
   </div>
 }

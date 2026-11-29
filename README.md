@@ -65,6 +65,10 @@ and read-only routes. The proposed hosted beta is lexical-first with graph and
 source browsing. Hosted vector retrieval and AI generation are disabled.
 Public deployment remains pending live-provider and gateway verification.
 
+The separate [GitHub Pages educational demo](docs/pages-demo.md) uses a
+bundled public snapshot and browser-side lexical search. It can be reviewed
+and published independently of the hosted backend.
+
 RepoBrain provides a Python 3.12 FastAPI backend and PostgreSQL persistence
 for repositories, commit snapshots, and source files. The source is under
 `src/repobrain`.

@@ -10,6 +10,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "build:hosted": "node scripts/check-hosted-env.mjs && npm run build",
+    "build:pages": "tsc --noEmit && vite build --mode pages && node --input-type=module -e \"import {copyFileSync} from 'node:fs'; copyFileSync('pages-data/TOMLI-LICENSE.txt','dist/TOMLI-LICENSE.txt')\"",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",

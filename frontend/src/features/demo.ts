@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { uuidPattern, validRepository } from '../api/validation'
 import { hosted } from './auth'
+import { pages, publicDemo } from '../api/pages'
 
 export interface PreparedSnapshot {
   snapshot_id: string
@@ -16,6 +17,7 @@ export function isPreparedSnapshot(value: unknown): value is PreparedSnapshot {
 }
 
 async function readDemo(signal: AbortSignal): Promise<PreparedSnapshot[] | null> {
+  if (publicDemo) return pages.manifest(signal)
   const response = await fetch('/demo-config.json', { signal, redirect: 'error' })
   if (response.status === 404 || (response.ok && response.headers.get('content-type')?.includes('text/html'))) return null
   if (!response.ok) throw new Error('Could not read demo configuration.')
