@@ -22,6 +22,7 @@ from repobrain.answers.provider import (
 )
 from repobrain.answers.routes import router as answers_router
 from repobrain.database.connection import create_database_engine, create_session_factory
+from repobrain.database.models import Base
 from repobrain.graph.exploration import ExplorationError
 from repobrain.graph.routes import router as graph_router
 from repobrain.hosted_bounds import HostedBounds
@@ -42,7 +43,9 @@ class HealthResponse(BaseModel):
     status: Literal["healthy"] = "healthy"
 
 
-async def verify_database(sessions: async_sessionmaker[AsyncSession]) -> None:
+async def verify_database(
+    sessions: async_sessionmaker[AsyncSession], *, check_browser_roles: bool = False
+) -> None:
     try:
         async with asyncio.timeout(8), sessions() as session:
             versions = (
@@ -56,11 +59,43 @@ async def verify_database(sessions: async_sessionmaker[AsyncSession]) -> None:
                 )
             )
             if versions == ["0007_hosted_cache"] and vector:
-                return
+                if not check_browser_roles or not await session.scalar(
+                    text(
+                        """
+                        SELECT EXISTS (
+                            SELECT 1 FROM pg_catalog.pg_roles AS browser_role
+                            CROSS JOIN pg_catalog.pg_class AS relation
+                            WHERE browser_role.rolname IN ('anon', 'authenticated')
+                            AND relation.relkind IN ('r', 'p')
+                            AND pg_catalog.pg_table_is_visible(relation.oid)
+                            AND relation.relname::text = ANY(CAST(:tables AS text[]))
+                            AND (
+                                pg_catalog.has_table_privilege(
+                                    browser_role.oid, relation.oid,
+                                    :table_privileges
+                                )
+                                OR pg_catalog.has_any_column_privilege(
+                                    browser_role.oid, relation.oid,
+                                    'SELECT, INSERT, UPDATE, REFERENCES'
+                                )
+                            )
+                        )
+                        """
+                    ),
+                    {
+                        "tables": [*Base.metadata.tables, "alembic_version"],
+                        "table_privileges": (
+                            "SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, "
+                            "TRIGGER"
+                        ),
+                    },
+                ):
+                    return
     except Exception:
         pass
     raise RuntimeError(
-        "Deployment database is unavailable or has an incompatible schema"
+        "Deployment database is unavailable or has an incompatible schema "
+        "or permissions"
     )
 
 
@@ -90,7 +125,9 @@ def create_app(
         app.state.database_sessions = create_session_factory(engine)
         try:
             if settings.require_deployment_readiness:
-                await verify_database(app.state.database_sessions)
+                await verify_database(
+                    app.state.database_sessions, check_browser_roles=True
+                )
             async with httpx.AsyncClient(
                 trust_env=False,
                 transport=github_transport,

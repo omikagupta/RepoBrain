@@ -36,8 +36,9 @@ terms. Never misstate eligibility or share another person's credentials.
 ## 2. Configure the eligible operator's Supabase project
 
 1. Use Free and choose a region close to the API. Keep the database
-   credentials server-side. Disable the Data API for application tables
-   unless an independently reviewed restricted schema is needed.
+   credentials server-side. Disable the Supabase Data API before running
+   migrations. RepoBrain uses Supabase Auth and a server-side database
+   connection. Neither requires the Data API.
 2. Enable pgvector and enforce database TLS. In **Connect**, select
    **Session pooler**, port **5432**, for IPv4. Download the appropriate
    CA for the selected hostname and verify the certificate chain against
@@ -51,6 +52,14 @@ terms. Never misstate eligibility or share another person's credentials.
    `extensions`) as well as application tables. Configure the role on
    the database and verify it with a real round-trip. Do not add URL
    options when using the app's verified-TLS setting.
+   Check existing grants and the migration role's default privileges.
+   Supabase's `anon` and `authenticated` roles must have no table or
+   column access to RepoBrain relations, including through `PUBLIC` or
+   inherited roles. Verify REST and GraphQL isolation before allowing
+   any clients onto the staging environment. Hosted startup checks these
+   grants on the application's visible tables and refuses to start if
+   they allow direct access. It cannot disable or verify the Data API
+   setting, so complete the dashboard step before migrating.
 4. In Auth, use an asymmetric ES256 or RS256 signing key and issuer
    `https://PROJECT.supabase.co/auth/v1`. The expected audience is
    `authenticated`. Enable verified email signup. Set Site URL to the

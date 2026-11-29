@@ -5,6 +5,7 @@ from typing import Any
 import httpx
 import pytest
 from pydantic import SecretStr
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from test_tenancy import ISSUER
 
@@ -71,6 +72,34 @@ async def test_deployment_readiness_fails_closed_without_schema() -> None:
     sessions: async_sessionmaker[AsyncSession] = async_sessionmaker()
     with pytest.raises(RuntimeError, match="incompatible schema"):
         await verify_database(sessions)
+
+
+@pytest.mark.postgres
+@pytest.mark.asyncio
+async def test_hosted_startup_rejects_direct_browser_database_grants(
+    migrated_database: Settings,
+) -> None:
+    engine = create_database_engine(migrated_database)
+    try:
+        async with engine.connect() as connection, connection.begin() as fixture:
+            sessions = async_sessionmaker(connection)
+            await connection.execute(text("CREATE ROLE anon NOLOGIN"))
+            await connection.execute(text("CREATE ROLE authenticated NOLOGIN"))
+            await verify_database(sessions, check_browser_roles=True)
+
+            await connection.execute(text("GRANT SELECT ON workspaces TO anon"))
+            with pytest.raises(RuntimeError, match="schema or permissions"):
+                await verify_database(sessions, check_browser_roles=True)
+            await verify_database(sessions)
+            await connection.execute(text("REVOKE SELECT ON workspaces FROM anon"))
+            await connection.execute(
+                text("GRANT SELECT (owner_id) ON workspaces TO PUBLIC")
+            )
+            with pytest.raises(RuntimeError, match="schema or permissions"):
+                await verify_database(sessions, check_browser_roles=True)
+            await fixture.rollback()
+    finally:
+        await engine.dispose()
 
 
 @pytest.mark.parametrize(
