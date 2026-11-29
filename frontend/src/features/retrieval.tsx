@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { hosted } from './auth'
+import { publicDemo } from '../api/pages'
 import type { FormEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { CircleStop, FileCode2, Search, Sparkles } from 'lucide-react'
@@ -38,7 +39,7 @@ function useSubmission<T>(id: string, name: string, execute: (input: Submission,
 
 export function SearchPage({ id }: { id: string }) {
   const [text, setText] = useState('')
-  const [mode, setMode] = useState<Mode>(hosted ? 'lexical' : 'hybrid')
+  const [mode, setMode] = useState<Mode>(hosted || publicDemo ? 'lexical' : 'hybrid')
   const [limit, setLimit] = useState('10')
   const [selection, setSelection] = useState<string | null>(null)
   const request = useSubmission<SearchResponse>(id, 'search', (input, signal) => api.search(id, input.mode, input.text, input.limit, signal))
@@ -46,13 +47,15 @@ export function SearchPage({ id }: { id: string }) {
   const hit = results?.results.find((item) => item.chunk_id === selection) ?? results?.results[0]
   const submittedMode = modes.find((entry) => entry.id === request.submission?.mode)
   return <div className="page-stack">
-    <Heading eyebrow="Retrieval" title="Code search">Find source evidence in this snapshot using one of four retrieval modes.</Heading>
+    <Heading eyebrow="Retrieval" title="Code search">{publicDemo ? 'Search the exported Python source with browser-side lexical matching.' : 'Find source evidence in this snapshot using one of the available retrieval modes.'}</Heading>
     <form className="panel pad stack" onSubmit={(e: FormEvent) => {
       e.preventDefault()
       if (Number(limit) >= 1 && Number(limit) <= 30 && request.submit(text, mode, Number(limit))) setSelection(null)
     }}>
       <label className="field">Search query<input placeholder="Search a symbol, concept, or code token" required maxLength={mode === 'vector' ? 512 : 256} value={text} onChange={(event) => setText(event.target.value)} /></label>
-      <div className="form-row">{hosted
+      <div className="form-row">{publicDemo
+        ? <p>All query tokens must match within one source excerpt. Vector, hybrid, graph-enhanced retrieval and AI answers are unavailable in this demo.</p>
+        : hosted
         ? <p>Lexical search is available. Vector, hybrid, graph-enhanced retrieval and AI answers are disabled in hosted mode.</p>
         : <ModeSelect mode={mode} onChange={setMode} />}
         <label className="field limit">Result limit<input type="number" min={1} max={30} required value={limit} onChange={(e) => setLimit(e.target.value)} /></label>
@@ -85,7 +88,7 @@ export function SearchPage({ id }: { id: string }) {
           </li>)}</ul>
         </section>
         <article className="result">
-        <div className="result-meta"><strong>{submittedMode?.score} <code>{hit.score.toPrecision(6)}</code></strong>
+        <div className="result-meta"><strong>{publicDemo ? 'Matching token occurrences' : submittedMode?.score} <code>{publicDemo ? hit.score : hit.score.toPrecision(6)}</code></strong>
           {hit.channels?.map((channel) => <span key={channel} className="badge">{channel}</span>)}
           {hit.lexical_rank != null && <span>Lexical rank {hit.lexical_rank} · <code>{hit.lexical_score?.toPrecision(6)}</code></span>}
           {hit.vector_rank != null && <span>Vector rank {hit.vector_rank} · <code>{hit.vector_score?.toPrecision(6)}</code></span>}
