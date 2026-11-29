@@ -93,6 +93,11 @@ const withQuery = (path: string, entries: [string, string | number | null | unde
 }
 
 export const api = {
+  projects: (q: string, signal?: AbortSignal) => request<ProjectRecord[]>(withQuery('/projects', [['q', q]]), signal),
+  createProject: (repository: string, ref: string) => request<ProjectRecord>('/projects', undefined, { repository, ref }),
+  renameProject: (id: string, name: string) => request<ProjectRecord>('/projects/' + encodeURIComponent(id) + '/rename', undefined, { name }),
+  projectJob: (id: string, action: 'cancel' | 'retry') => request<ProjectRecord>('/projects/' + encodeURIComponent(id) + '/jobs/' + action, undefined, {}),
+  deleteProject: (id: string) => request<void>('/projects/' + encodeURIComponent(id), undefined, undefined, 'DELETE'),
   provision: () => request<Workspace>('/workspace', undefined, undefined, 'POST'),
   workspace: (signal?: AbortSignal) => request<Workspace>('/workspace', signal),
   removeRepository: (id: string) => request<void>('/workspace/repositories/' + encodeURIComponent(id), undefined, undefined, 'DELETE'),
@@ -125,4 +130,15 @@ export interface Workspace {
   repository_count: number
   repository_limit: number
   snapshots: { id: string; repository: string; commit_sha: string; snapshot_id: string }[]
+}
+
+export interface ProjectRecord {
+  id: string
+  name: string
+  repository: string
+  ref: string
+  snapshot_id: string | null
+  commit_sha: string | null
+  state: 'queued' | 'ingesting' | 'analyzing' | 'indexing' | 'completed' | 'failed' | 'cancelled'
+  error: string | null
 }

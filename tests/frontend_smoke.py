@@ -5,8 +5,10 @@ import json
 import os
 from uuid import UUID
 
+import httpx
 import uvicorn
 from conftest import upgrade_fresh_database
+from test_ingestion import FixtureGitHub
 from test_vector_retrieval import FakeProvider, seed
 
 from repobrain.answers.models import GeneratorIdentity
@@ -73,6 +75,9 @@ if __name__ == "__main__":
     asyncio.run(prepare(settings))
     app = create_app(
         settings,
+        github_transport=httpx.MockTransport(
+            FixtureGitHub("sample/browser-project").handle
+        ),
         embedding_provider=FakeProvider(),
         generation_provider=BrowserProvider(),
     )

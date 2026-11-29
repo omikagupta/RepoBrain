@@ -207,6 +207,8 @@ class IngestionService:
         ref: str | None,
         request_id: str,
         workspace: tuple[UUID, int] | None = None,
+        *,
+        prepare_indexes: bool = True,
     ) -> SnapshotStatus:
         remaining = self.github_resume - monotonic()
         if workspace is not None and remaining > 0:
@@ -232,12 +234,17 @@ class IngestionService:
             async with asyncio.timeout(self.settings.ingestion_timeout):
                 commit = await github.resolve(repository, ref)
                 snapshot_id, pending = await self.prepare(commit, workspace)
-                if pending is not None or (
-                    lease is not None and self.settings.hosted_prepare_indexes
-                ):
+                managed = prepare_indexes and self.settings.hosted_prepare_indexes
+                if pending is not None or (lease is not None and managed):
                     task = asyncio.create_task(
                         self.run_submission(
-                            github, commit, snapshot_id, pending, request_id, lease
+                            github,
+                            commit,
+                            snapshot_id,
+                            pending,
+                            request_id,
+                            lease,
+                            managed,
                         )
                     )
                     self.tasks.add(task)
@@ -267,11 +274,12 @@ class IngestionService:
         pending: datetime | None,
         request_id: str,
         lease: tuple[UUID, UUID] | None,
+        managed: bool,
     ) -> None:
         try:
             if pending is not None:
                 await self.run(github, commit, snapshot_id, pending, request_id)
-            if lease is not None and self.settings.hosted_prepare_indexes:
+            if lease is not None and managed:
                 status = await self.status(snapshot_id)
                 if status.state == IngestionState.COMPLETED:
                     from repobrain.graph.service import analyze_snapshot

@@ -15,6 +15,7 @@ import { ResearchPage } from './features/research'
 import { useDemo } from './features/demo'
 import { publicDemo } from './api/pages'
 import { LandingPage } from './features/landing'
+import { ProjectsPage } from './features/projects'
 
 const GraphPage = lazy(() => import('./features/graph').then(({ GraphPage }) => ({ default: GraphPage })))
 
@@ -85,6 +86,7 @@ function Shell({ snapshot, id, children }: { snapshot?: Snapshot; id?: string; c
     <div className="work-area">
       <header className="topbar"><nav aria-label="Breadcrumb" className="breadcrumb"><Link to={id ? '/snapshots/' + id + '/overview' : '/'}>{snapshot?.repository ?? 'Workspace'}</Link><ChevronRight size={13} className="separator" /><strong aria-current="page">{section}</strong></nav>
         <div className="row top-actions">{snapshot && <span className="commit-pill" title={snapshot.commit_sha}><GitBranch size={14} /><code>{snapshot.commit_sha.slice(0, 12)}</code></span>}
+          {!demo.readOnly && <Link className="button quiet" to="/projects">Projects</Link>}
           <button className="icon-btn" aria-label={theme === 'dark' ? 'Use light theme' : 'Use dark theme'} type="button" onClick={() => {
             const next = theme === 'dark' ? 'light' : 'dark'
             setTheme(next)
@@ -132,6 +134,7 @@ function Home() {
 export function App() {
   const routes = <Routes><Route path="/" element={publicDemo ? <LandingPage wordmark={wordmark} /> : hosted ? <Shell><WorkspacePage /></Shell> : <Home />} />
     {publicDemo && <Route path="/workbench" element={<Home />} />}
+    {!publicDemo && <Route path="/projects" element={<Shell><ProjectsPage /></Shell>} />}
     <Route path="/repositories" element={<Shell><RepositoryPage /></Shell>} />
     <Route path="/research" element={<Shell><ResearchPage /></Shell>} />
     <Route path="/snapshots/:snapshotId" element={<SnapshotRoute />} />
