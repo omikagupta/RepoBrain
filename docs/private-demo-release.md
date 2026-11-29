@@ -37,7 +37,8 @@ limits request sizes and rates, verifies Basic Auth for viewer content,
 and permits only GET/HEAD plus a fixed API path allowlist. It strips the
 gateway credentials before proxying and sets no-store. It denies
 ingestion, generation, account deletion and other mutation routes.
-The normal UI can still display controls whose requests the gateway blocks.
+The private demo UI hides import, AI generation and other mutation controls,
+even when the snapshot manifest is missing or invalid.
 Demonstrate a local saved answer screenshot if needed. Do not enable
 generation just for the demo.
 
