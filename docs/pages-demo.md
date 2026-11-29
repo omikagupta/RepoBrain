@@ -37,7 +37,7 @@ The Playwright check serves the production bundle under `/RepoBrain/` on
 loopback and exercises hash routing, refresh, search, source evidence,
 graph navigation, mobile layout, and theme changes. The export test checks
 source hashes and graph endpoints. The Pages workflow uploads only the
-Vite output on an approved manual run from `main`.
+Vite output after a successful build and browser tests on `main`.
 
 ## Publish after approval
 
@@ -47,10 +47,10 @@ Vite output on an approved manual run from `main`.
    as the source. Leave the custom domain empty. Under **Settings →
    Environments → github-pages**, restrict deployment to `main` when that
    setting is available.
-3. In **Actions → Public educational demo**, select **Run workflow** and
-   choose `main`. Review the workflow and approve the environment if the
-   repository requires that step. The workflow builds and tests the demo
-   before uploading it. Pull requests run verification only.
+3. Require reviewed pull requests on `main` in the repository ruleset.
+   Merging triggers the Pages build, browser tests and deployment.
+   Pull requests run verification only. For a manual retry, select
+   **Actions → Public educational demo → Run workflow** and choose `main`.
 4. Open the deployment URL shown by the workflow in a signed-out browser.
    Confirm the label, search for `parse_value`, open the cited source,
    reload the source route, and explore the graph. Confirm that the browser

@@ -4,6 +4,7 @@
 .product-header > div,.product-footer { display:flex; justify-content:space-between; flex-wrap:wrap; align-items:center; gap:14px; min-height:64px; padding-block:12px; }
 .product-header nav,.product-footer nav,.product-actions { display:flex; flex-wrap:wrap; gap:clamp(10px,2vw,24px); align-items:center; }
 .product-header nav a { display:inline-flex; align-items:center; gap:5px; }
+.product-header nav button { background:transparent; border:0; padding:0; font-weight:inherit; }
 .product-site nav a:hover { text-decoration:underline; }
 .product-hero,.product-section,.product-band > div { padding-block:clamp(38px,7vw,84px); }
 .product-label { font-size:12px; letter-spacing:.1em; text-transform:uppercase; font-weight:700; color:var(--muted); }
@@ -22,6 +23,20 @@
 .product-steps { grid-template-columns:repeat(3,minmax(0,1fr)); list-style:decimal inside; padding:0; margin:24px 0; }
 .product-stack { font:600 13px/1.8 'JetBrains Mono Variable',monospace; margin:20px 0 8px; }
 .product-research p + p { margin-block:12px 18px; }
+.product-hero { display:grid; grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr); align-items:center; gap:clamp(24px,5vw,60px); }
+.product-hero > figure { margin:0; }
+.product-intro > p:not(.product-label) { color:var(--muted); font-size:clamp(16px,2vw,19px); }
+.product-workflow { margin-block:28px; border:1px solid var(--border); background:var(--surface); }
+.product-workflow-controls { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); border-bottom:1px solid var(--border); }
+.product-workflow-controls button { border:0; border-radius:0; background:none; min-height:46px; }
+.product-workflow-controls button + button { border-left:1px solid var(--border); }
+.product-workflow-controls button[aria-pressed=true] { background:#eacbb6; }
+.product-preview { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,2fr); gap:24px; align-items:start; padding:clamp(14px,3vw,30px); }
+.product-preview .button { margin-top:16px; }
+.product-site section:focus,.product-band .product-wrap:focus { outline-offset:4px; }
+@media (max-width:820px) {
+  .product-hero,.product-preview { grid-template-columns:minmax(0,1fr); }
+}
 @media (max-width:640px) {
   .product-wrap { width:calc(100% - 32px); }
   .product-features,.product-steps,.product-research { grid-template-columns:1fr; gap:16px; }
