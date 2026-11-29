@@ -1,9 +1,9 @@
 import cytoscape from 'cytoscape'
-import type { Core, ElementDefinition } from 'cytoscape'
+import type { Core, ElementDefinition, LayoutOptions } from 'cytoscape'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { Focus, Layers3, Minus, Network, Plus, RotateCcw, Search } from 'lucide-react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { api } from '../api/client'
 import type { Direction, GraphEdge, GraphNode, NodeKind, Relationship } from '../api/contracts'
 import { uuidPattern } from '../api/validation'
@@ -11,8 +11,17 @@ import { Busy, Empty, ErrorNotice, EvidencePanel, Heading } from '../ui'
 
 const kinds: NodeKind[] = ['module', 'class', 'function', 'method']
 const relationships: Relationship[] = ['CONTAINS', 'IMPORTS', 'IMPORTS_SYMBOL']
-const palette = { module: '#3978bb', class: '#8657bf', function: '#187f73', method: '#a47126' }
+const palette = { module: '#8A7259', class: '#9A6358', function: '#5A7669', method: '#777047' }
 const directions: Direction[] = ['both', 'incoming', 'outgoing']
+
+function neighborhoodLayout(count: number, center: string): LayoutOptions {
+  if (count <= 10) return { name: 'breadthfirst', directed: true, padding: 55, spacingFactor: 1.45, animate: false }
+  return {
+    name: 'concentric', padding: 55, minNodeSpacing: 34, animate: false,
+    concentric: (node) => node.id() === center ? 5 : Math.min(3, node.degree()),
+    levelWidth: () => 1,
+  }
+}
 
 function Canvas({ nodes, edges, center, nodeHighlights, edgeHighlights, onSelect }: {
   nodes: GraphNode[]; edges: GraphEdge[]; center: string; nodeHighlights: string[]; edgeHighlights: string[]; onSelect: (id: string) => void
@@ -22,38 +31,55 @@ function Canvas({ nodes, edges, center, nodeHighlights, edgeHighlights, onSelect
   const selection = useRef(onSelect)
   useEffect(() => { selection.current = onSelect }, [onSelect])
   const elements = useMemo<ElementDefinition[]>(() => [
-    ...nodes.map((node) => ({ data: { id: node.id, label: node.qualified_name, color: palette[node.kind] },
+    ...nodes.map((node) => ({ data: { id: node.id, label: nodes.length > 10 && node.id !== center ? node.qualified_name.split('.').at(-1) : node.qualified_name, color: palette[node.kind] },
       classes: (node.id === center ? 'center ' : '') + (nodeHighlights.includes(node.id) ? 'highlight' : '') })),
     ...edges.map((edge) => ({ data: { id: edge.id, source: edge.source_id, target: edge.target_id, label: edge.relationship },
       classes: edgeHighlights.includes(edge.id) ? 'highlight' : '' })),
   ], [nodes, edges, center, nodeHighlights, edgeHighlights])
   function layout() {
-    instance.current?.layout({ name: 'breadthfirst', directed: true, padding: 48, spacingFactor: 1.4, animate: false }).run()
+    instance.current?.layout(neighborhoodLayout(nodes.length, center)).run()
+  }
+  function zoom(factor: number) {
+    const cy = instance.current
+    if (cy) cy.zoom({ level: cy.zoom() * factor, renderedPosition: { x: cy.width() / 2, y: cy.height() / 2 } })
   }
   useEffect(() => {
     if (!host.current) return
     const cy = cytoscape({
       container: host.current, elements, minZoom: 0.15, maxZoom: 3,
-      layout: { name: 'breadthfirst', directed: true, padding: 48, spacingFactor: 1.4, animate: false },
+      layout: neighborhoodLayout(nodes.length, center),
       style: [
         { selector: 'node', style: { label: 'data(label)', 'background-color': 'data(color)', shape: 'round-rectangle',
-          width: 42, height: 34, 'font-size': 10, color: '#f6faff', 'text-outline-color': '#152438',
-          'text-outline-width': 2, 'text-valign': 'bottom', 'text-margin-y': 7, 'text-wrap': 'wrap', 'text-max-width': '130px' } },
-        { selector: 'edge', style: { width: 2, 'line-color': '#6987a2', 'target-arrow-color': '#6987a2',
+          width: 38, height: 28, 'font-size': 12, color: '#292824',
+          'text-valign': 'bottom', 'text-margin-y': 7, 'text-wrap': 'wrap', 'text-max-width': '130px' } },
+        { selector: 'edge', style: { width: 1.5, 'line-color': '#8C806D', 'target-arrow-color': '#8C806D',
           'target-arrow-shape': 'triangle', 'curve-style': 'bezier' } },
-        { selector: 'node.center, node.highlight', style: { 'border-color': '#54dfd1', 'border-width': 3 } },
-        { selector: 'edge.highlight', style: { 'line-color': '#54dfd1', 'target-arrow-color': '#54dfd1', width: 4 } },
+        { selector: 'node.center, node.highlight', style: { 'border-color': '#B97E59', 'border-width': 3 } },
+        { selector: 'edge.highlight', style: { 'line-color': '#B97E59', 'target-arrow-color': '#B97E59', width: 3 } },
       ],
     })
     instance.current = cy
+    const canvas = host.current
+    const themeHost = canvas.closest('.shell')
+    const syncTheme = () => {
+      const theme = getComputedStyle(canvas)
+      cy.style().selector('node').style({
+        color: theme.getPropertyValue('--text').trim(),
+        'text-outline-color': theme.getPropertyValue('--code').trim(),
+        'text-outline-width': 1,
+      }).update()
+    }
+    syncTheme()
+    const themeObserver = new MutationObserver(syncTheme)
+    if (themeHost) themeObserver.observe(themeHost, { attributes: true, attributeFilter: ['data-theme'] })
     cy.on('tap', 'node', (event) => selection.current(event.target.id()))
     const resize = new ResizeObserver(() => cy.resize())
     resize.observe(host.current)
-    return () => { resize.disconnect(); cy.destroy(); instance.current = null }
-  }, [elements])
+    return () => { resize.disconnect(); themeObserver.disconnect(); cy.destroy(); instance.current = null }
+  }, [elements, nodes.length, center])
   return <><div className="canvas-tools" aria-label="Graph viewport controls">
-    <button type="button" aria-label="Zoom in" onClick={() => { const cy = instance.current; if (cy) cy.zoom(cy.zoom() * 1.25) }}><Plus size={16} /></button>
-    <button type="button" aria-label="Zoom out" onClick={() => { const cy = instance.current; if (cy) cy.zoom(cy.zoom() / 1.25) }}><Minus size={16} /></button>
+    <button type="button" aria-label="Zoom in" onClick={() => zoom(1.25)}><Plus size={16} /></button>
+    <button type="button" aria-label="Zoom out" onClick={() => zoom(0.8)}><Minus size={16} /></button>
     <button type="button" onClick={() => instance.current?.fit(undefined, 42)}><Focus size={16} /> Fit</button>
     <button type="button" onClick={layout}><RotateCcw size={15} /> Reset view</button>
   </div><div className="graph-canvas" ref={host} aria-hidden="true" /></>
@@ -156,7 +182,10 @@ export function GraphPage({ id }: { id: string }) {
           <Canvas nodes={displayNodes} edges={displayEdges} center={center} nodeHighlights={highlights.nodes} edgeHighlights={highlights.edges} onSelect={select} />
           <div className="legend">{kinds.map((item) => <span key={item}><i style={{ background: palette[item] }} />{item}</span>)}<span>→ Stored edge direction</span></div>
           <section className="pad sub-divider">
-            {selected && <div className="selected-node"><div><h3>{selected.qualified_name}</h3><p className="muted">{selected.kind}{selected.is_async ? ' · async' : ''} · {selected.path}{selected.start_line != null ? ':' + selected.start_line : ''}</p></div><button onClick={() => setInspect(!inspect)}>{inspect ? 'Hide source' : 'Inspect source'}</button></div>}
+            {selected && <div className="selected-node"><div><h3>{selected.qualified_name}</h3><p className="muted">{selected.kind}{selected.is_async ? ' · async' : ''} · <code>{selected.path}{selected.start_line != null ? ':' + selected.start_line : ''}</code></p></div>
+              <div className="row"><button type="button" aria-expanded={inspect} onClick={() => setInspect(!inspect)}>{inspect ? 'Hide source' : 'Inspect source'}</button>
+                <Link className="button quiet" to={'/snapshots/' + id + '/source?' + new URLSearchParams({ path: selected.path, line: String(selected.start_line ?? 1) })}>Open file</Link></div>
+            </div>}
             <details className="text-graph"><summary>Text view · {displayNodes.length} nodes, {displayEdges.length} relationships</summary>
               <ul className="pills">{displayNodes.map((node) => <li key={node.id}><button onClick={() => select(node.id)}>{node.qualified_name}</button></li>)}</ul>
               <ul className="edge-list">{displayEdges.map((edge) => <li key={edge.id} className={highlights.edges.includes(edge.id) ? 'marked' : ''}>

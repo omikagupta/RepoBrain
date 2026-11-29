@@ -1,0 +1,73 @@
+import { useQuery } from '@tanstack/react-query'
+import { FileCode2, Folder, Search } from 'lucide-react'
+import { useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
+import { api } from '../api/client'
+import { Busy, Empty, ErrorNotice, EvidencePanel, Heading } from '../ui'
+
+export function SourcePage({ id }: { id: string }) {
+  const [params, setParams] = useSearchParams()
+  const selected = params.get('path') ?? ''
+  const [path, setPath] = useState(selected)
+  const [cursor, setCursor] = useState<string | null>(null)
+  const initialLine = Number(params.get('line'))
+  const start = Number.isInteger(initialLine) && initialLine > 0 && initialLine <= 1048576 ? initialLine : 1
+  const ready = useQuery({
+    queryKey: ['snapshot', id, 'readiness'], queryFn: ({ signal }) => api.readiness(id, signal),
+  })
+  const files = useQuery({
+    queryKey: ['snapshot', id, 'source-files', cursor],
+    queryFn: ({ signal }) => api.nodes(id, { kind: 'module', name: '', path: '', cursor }, signal),
+    enabled: ready.data?.graph_analyzed === true,
+  })
+  const source = useQuery({
+    queryKey: ['snapshot', id, 'source-window', selected, start],
+    queryFn: ({ signal }) => api.source(id, selected, start, null, signal),
+    enabled: selected !== '',
+  })
+  function open(file: string) {
+    setPath(file)
+    setParams({ path: file })
+  }
+  const data = source.data
+  const lastLine = data?.actual_range.end_line
+  const folders = new Map<string, string[]>()
+  for (const file of [...new Set(files.data?.items.map((item) => item.path))].sort()) {
+    const folder = file.includes('/') ? file.slice(0, file.lastIndexOf('/')) : ''
+    const siblings = folders.get(folder)
+    if (siblings) siblings.push(file)
+    else folders.set(folder, [file])
+  }
+  return <div className="page-stack">
+    <Heading eyebrow="Snapshot" title="Source explorer">Read files from the pinned commit.</Heading>
+    <div className="graph-layout">
+      <section className="panel">
+        <div className="panel-title"><FileCode2 size={16} /><h2>Source files</h2></div>
+        <form className="pad stack" onSubmit={(event) => { event.preventDefault(); if (path.trim()) open(path.trim()) }}>
+          <label className="field">Exact file path<input required maxLength={1024} value={path} onChange={(e) => setPath(e.target.value)} placeholder="src/package/module.py" /></label>
+          <button type="submit"><Search size={15} /> Open file</button>
+        </form>
+        {files.isError && <ErrorNotice error={files.error} />}
+        {files.data && <><div className="file-tree">
+          {[...folders].map(([folder, paths]) => <details key={folder} open>
+            <summary><Folder size={15} /><code>{folder || 'Repository root'}</code></summary>
+            <ul className="node-list">{paths.map((file) => <li key={file}><button type="button" title={file} aria-label={file} aria-pressed={selected === file} onClick={() => open(file)}><FileCode2 size={14} /><code>{file.split('/').at(-1)}</code></button></li>)}</ul>
+          </details>)}
+        </div><div className="pager">
+          <button type="button" disabled={!cursor} onClick={() => setCursor(null)}>First page</button>
+          <button type="button" disabled={!files.data.next_cursor} onClick={() => setCursor(files.data.next_cursor)}>Next</button>
+        </div></>}
+      </section>
+      <section className="stack" aria-label="Source viewer">
+        {!selected && <Empty>Choose a file or enter its repository-relative path.</Empty>}
+        {selected && source.isPending && <Busy>Loading source</Busy>}
+        {source.isError && <ErrorNotice error={source.error} />}
+        {data && <EvidencePanel evidence={data} path={data.path} start={data.actual_range.start_line} end={lastLine ?? null} lines={data.lines} url={data.permalink} />}
+        {(start > 1 || lastLine === start + 199) && <div className="row">
+          {start > 1 && <button type="button" onClick={() => setParams({ path: selected, line: String(Math.max(1, start - 200)) })}>Previous lines</button>}
+          {lastLine === start + 199 && <button type="button" onClick={() => setParams({ path: selected, line: String(lastLine + 1) })}>Next lines</button>}
+        </div>}
+      </section>
+    </div>
+  </div>
+}

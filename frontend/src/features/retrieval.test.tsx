@@ -24,7 +24,8 @@ function mount(page: React.ReactNode) {
 }
 
 it('renders ranked mode-specific results and treats source as text', async () => {
-  const search = vi.spyOn(api, 'search').mockResolvedValue({ ...identity, query: 'read_file', chunking_version: 'fixture', results: [hit] })
+  const second = { ...hit, chunk_id: 'second', path: 'other.py', rank: 2, text: 'return value\n' }
+  const search = vi.spyOn(api, 'search').mockResolvedValue({ ...identity, query: 'read_file', chunking_version: 'fixture', results: [hit, second] })
   try {
     const user = userEvent.setup()
     const view = mount(<SearchPage id="id" />)
@@ -33,10 +34,18 @@ it('renders ranked mode-specific results and treats source as text', async () =>
     await user.click(screen.getByRole('button', { name: 'Search' }))
     expect(await screen.findByText('Cosine similarity')).toBeInTheDocument()
     expect(screen.getByText('#1')).toBeInTheDocument()
-    expect(screen.getByText('<script>alert(1)</script>')).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Evidence inspector' })).toHaveTextContent('<script>alert(1)</script>')
     expect(view.container.querySelector('script')).toBeNull()
     expect(screen.queryByRole('link', { name: 'GitHub' })).toBeNull()
     expect(search).toHaveBeenCalledWith('id', 'vector', 'read_file', 10, expect.any(AbortSignal))
+    const other = screen.getByRole('button', { name: /other\.py/ })
+    screen.getByRole('button', { name: /reader\.py/ }).focus()
+    await user.keyboard('{ArrowDown}')
+    expect(other).toHaveFocus()
+    await user.keyboard('{Enter}')
+    expect(other).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('region', { name: 'Evidence inspector' })).toHaveTextContent('return value')
+    expect(screen.getByRole('link', { name: 'Open in source explorer' })).toHaveAttribute('href', '/snapshots/id/source?path=other.py&line=1')
   } finally { search.mockRestore() }
 })
 

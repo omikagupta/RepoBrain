@@ -5,6 +5,7 @@ const second = '9bdaf39e-b9e0-4acf-89a5-0bfcdda66f54'
 const sha = 'a'.repeat(40)
 const identity = { snapshot_id: id, repository: 'test/repository', commit_sha: sha }
 test.beforeEach(async ({ page }) => {
+  await page.route('**/demo-config.json', (route) => route.fulfill({ status: 404 }))
   await page.route('**/api/v1/ingestions/*', (route) => route.fulfill({ json: {
     ...(route.request().url().endsWith(second) ? { ...identity, snapshot_id: second, repository: 'test/second' } : identity),
     state: 'completed', file_count: 1, error: null,
@@ -39,10 +40,23 @@ test('reopens a snapshot, switches snapshot and handles a missing index', async 
   await page.getByRole('button', { name: 'Search', exact: true }).click()
   await expect(page.getByRole('alert')).toContainText('Build the vector index')
   await expect(page.getByRole('alert')).toContainText('fixture-request')
-  await page.getByRole('link', { name: 'Switch snapshot' }).click()
+  await page.getByRole('link', { name: 'Repository workspace' }).click()
   await page.getByLabel('Snapshot UUID').fill(second)
   await page.getByRole('button', { name: 'Open snapshot' }).click()
   await expect(page.getByRole('heading', { name: 'test/second' })).toBeVisible()
+})
+
+test('switches between prepared snapshots without showing mutation controls', async ({ page }) => {
+  await page.route('**/demo-config.json', (route) => route.fulfill({ json: { snapshots: [
+    identity, { ...identity, snapshot_id: second, repository: 'test/second' },
+  ] } }))
+  await page.goto('/snapshots/' + id + '/overview')
+  await page.getByLabel('Repository snapshot').selectOption(second)
+  await expect(page.getByRole('heading', { name: 'test/second' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'AI answers' })).toHaveCount(0)
+  await page.getByRole('link', { name: 'Repository workspace' }).click()
+  await expect(page.getByRole('heading', { name: 'Prepared repositories' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Start ingestion' })).toHaveCount(0)
 })
 
 test('cancels answer without duplicate posts and ignores a late response', async ({ page }) => {

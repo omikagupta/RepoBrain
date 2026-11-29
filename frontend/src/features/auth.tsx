@@ -42,7 +42,7 @@ function Login() {
       setPending(false)
     }
   }
-  return <main className="main page-stack">
+  return <div className="auth-frame"><main className="main page-stack">
     <h1>{signup ? 'Create a RepoBrain account' : 'Sign in to RepoBrain'}</h1>
     {client ? <form className="panel pad stack" onSubmit={(event) => { event.preventDefault(); void login() }}>
       <label className="field">Email<input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
@@ -53,7 +53,7 @@ function Login() {
       : <p role="alert">Sign-in configuration is unavailable.</p>}
     {error && <p role="alert">{error}</p>}
     {notice && <p role="status">{notice}</p>}
-  </main>
+  </main></div>
 }
 
 export function AuthBoundary({ children }: { children: ReactNode }) {
