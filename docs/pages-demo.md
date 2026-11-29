@@ -1,7 +1,10 @@
 # RepoBrain public interactive demo
 
 The GitHub Pages build is a static educational edition of the same React
-workspace. It loads one approved snapshot of `hukkin/tomli` at
+workspace. The default route opens the product landing page. Select
+**Launch Workbench** to open the demo, or use the workbench sidebar to return.
+Bookmarkable workbench links use hash routes under `/RepoBrain/`.
+The workbench loads one approved snapshot of `hukkin/tomli` at
 `43a86ade8b795c6ef9b4ec53372a607cd1ed426f`. The workspace reads a bundled
 export of 14 Python files, 94 graph nodes and 101 directed edges. Each source
 file was taken from the pinned public GitHub archive and checked against its

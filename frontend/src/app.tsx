@@ -14,6 +14,7 @@ import { SourcePage } from './features/source'
 import { ResearchPage } from './features/research'
 import { useDemo } from './features/demo'
 import { publicDemo } from './api/pages'
+import { LandingPage } from './features/landing'
 
 const GraphPage = lazy(() => import('./features/graph').then(({ GraphPage }) => ({ default: GraphPage })))
 
@@ -34,6 +35,8 @@ function Mark() {
   </svg>
 }
 
+const wordmark = <><span className="brand-mark"><Mark /></span><strong>RepoBrain</strong></>
+
 function Shell({ snapshot, id, children }: { snapshot?: Snapshot; id?: string; children: React.ReactNode }) {
   const [theme, setTheme] = useState(() => {
     try { return localStorage.getItem('repobrain.theme') === 'dark' ? 'dark' : 'light' } catch { return 'light' }
@@ -52,7 +55,7 @@ function Shell({ snapshot, id, children }: { snapshot?: Snapshot; id?: string; c
   return <div className="shell" data-theme={theme} data-collapsed={collapsed}>
     <a href="#workspace-main" className="skip">Skip to content</a>
     <aside className="sidebar">
-      <div className="brand-row"><Link to="/" aria-label="RepoBrain home" className="brand"><span className="brand-mark"><Mark /></span><strong>RepoBrain</strong></Link>
+      <div className="brand-row"><Link to="/" aria-label="RepoBrain home" className="brand">{wordmark}</Link>
         <button className="icon-btn collapse-toggle" type="button" aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} aria-expanded={!collapsed} aria-controls="workspace-navigation" onClick={() => {
           setCollapsed(!collapsed)
           try { localStorage.setItem('repobrain.sidebar', collapsed ? 'expanded' : 'collapsed') } catch { /* optional preference */ }
@@ -77,7 +80,7 @@ function Shell({ snapshot, id, children }: { snapshot?: Snapshot; id?: string; c
             : <span key={key} className="disabled-nav" aria-disabled="true"><Icon size={17} /><span>{label}</span></span>
         })}
       </nav>
-      <div className="sidebar-foot"><NavLink to={id ? '/snapshots/' + id + '/repository' : '/repositories'} aria-label="Repository workspace" title="Repository workspace"><BookOpen size={16} /><span>Repository workspace</span></NavLink></div>
+      <div className="sidebar-foot">{publicDemo && <Link to="/" aria-label="Back to landing page" title="Back to landing page"><ArrowRight size={16} /><span>Back to landing page</span></Link>}<NavLink to={id ? '/snapshots/' + id + '/repository' : '/repositories'} aria-label="Repository workspace" title="Repository workspace"><BookOpen size={16} /><span>Repository workspace</span></NavLink></div>
     </aside>
     <div className="work-area">
       <header className="topbar"><nav aria-label="Breadcrumb" className="breadcrumb"><Link to={id ? '/snapshots/' + id + '/overview' : '/'}>{snapshot?.repository ?? 'Workspace'}</Link><ChevronRight size={13} className="separator" /><strong aria-current="page">{section}</strong></nav>
@@ -127,7 +130,9 @@ function Home() {
   return <Shell><div className="page-stack"><Heading eyebrow="Workspace" title="Repositories">Open a pinned source snapshot.</Heading><Link className="button primary self-start" to="/repositories">Open repository workspace <ArrowRight size={16} /></Link></div></Shell>
 }
 export function App() {
-  const routes = <Routes><Route path="/" element={hosted ? <Shell><WorkspacePage /></Shell> : <Home />} /><Route path="/repositories" element={<Shell><RepositoryPage /></Shell>} />
+  const routes = <Routes><Route path="/" element={publicDemo ? <LandingPage wordmark={wordmark} /> : hosted ? <Shell><WorkspacePage /></Shell> : <Home />} />
+    {publicDemo && <Route path="/workbench" element={<Home />} />}
+    <Route path="/repositories" element={<Shell><RepositoryPage /></Shell>} />
     <Route path="/research" element={<Shell><ResearchPage /></Shell>} />
     <Route path="/snapshots/:snapshotId" element={<SnapshotRoute />} />
     <Route path="/snapshots/:snapshotId/:page" element={<SnapshotRoute />} />
