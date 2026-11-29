@@ -20,9 +20,11 @@ async function readDemo(signal: AbortSignal): Promise<PreparedSnapshot[] | null>
   if (response.status === 404 || (response.ok && response.headers.get('content-type')?.includes('text/html'))) return null
   if (!response.ok) throw new Error('Could not read demo configuration.')
   const value: unknown = await response.json()
-  if (!value || typeof value !== 'object' || !('snapshots' in value) || !Array.isArray(value.snapshots)
+  if (!value || typeof value !== 'object' || Object.keys(value).length !== 1 || !('snapshots' in value) || !Array.isArray(value.snapshots)
     || value.snapshots.length > 30 || !value.snapshots.every(isPreparedSnapshot)) throw new Error('Invalid demo configuration.')
-  return [...new Map(value.snapshots.map((item) => [item.snapshot_id, item])).values()]
+  const snapshots = value.snapshots.map(({ snapshot_id, repository, commit_sha }) => ({ snapshot_id, repository, commit_sha }))
+  if (new Set(snapshots.map(({ snapshot_id }) => snapshot_id)).size !== snapshots.length) throw new Error('Invalid demo configuration.')
+  return snapshots
 }
 
 export function useDemo() {

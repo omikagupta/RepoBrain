@@ -57,7 +57,26 @@ test('switches between prepared snapshots without showing mutation controls', as
   await page.getByRole('link', { name: 'Repository workspace' }).click()
   await expect(page.getByRole('heading', { name: 'Prepared repositories' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Start ingestion' })).toHaveCount(0)
+  await page.goto('/snapshots/9bdaf39e-b9e0-4acf-89a5-0bfcdda66f55/overview')
+  await expect(page.getByText('This snapshot is not available in the demo.')).toBeVisible()
 })
+
+for (const [label, response] of [
+  ['missing', { status: 503 }],
+  ['invalid', { json: { snapshots: [{ ...identity, commit_sha: 'invalid' }] } }],
+] as const) {
+  test(`keeps private demo controls hidden with a ${label} manifest`, async ({ page }) => {
+    await page.route('**/demo-config.json', (route) => route.fulfill(response))
+    await page.goto('/repositories')
+    await expect(page.getByRole('alert')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Start ingestion' })).toHaveCount(0)
+    await expect(page.getByLabel('Snapshot UUID')).toHaveCount(0)
+    await page.goto('/snapshots/' + id + '/answers')
+    await expect(page.getByRole('alert')).toBeVisible()
+    await expect(page.getByRole('link', { name: 'AI answers' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Generate answer' })).toHaveCount(0)
+  })
+}
 
 test('cancels answer without duplicate posts and ignores a late response', async ({ page }) => {
   let finish: () => void = () => {}

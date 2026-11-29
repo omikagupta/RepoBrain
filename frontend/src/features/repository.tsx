@@ -31,12 +31,12 @@ export function remember(snapshot: Snapshot) {
     localStorage.setItem(historyKey, JSON.stringify([{ snapshot_id, repository, commit_sha }, ...list].slice(0, 12)))
   } catch { /* optional browser history */ }
 }
-export function useSnapshot(id: string) {
+export function useSnapshot(id: string, enabled = true) {
   const [deadline, setDeadline] = useState(() => Date.now() + 5 * 60_000)
   const client = useQueryClient()
   const result = useQuery({
     queryKey: ['snapshot', id, 'ingestion'], queryFn: ({ signal }) => api.snapshot(id, signal),
-    enabled: uuidPattern.test(id),
+    enabled: enabled && uuidPattern.test(id),
     refetchInterval: ({ state }) => Date.now() < deadline &&
       (state.data?.state === 'pending' || state.data?.state === 'running') ? 2500 : false,
   })

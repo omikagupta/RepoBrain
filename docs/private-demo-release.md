@@ -82,6 +82,12 @@ docker compose @stack run --rm --no-deps backend python -m repobrain.search $sna
 docker compose @stack up -d --wait --build backend
 docker compose @stack build frontend
 $tls = (Resolve-Path $env:REPOBRAIN_DEMO_TLS_DIR).Path
+# List only UUIDs approved for this demo. Add additional prepared UUIDs as needed.
+$approved = @($snapshot)
+$manifest = Get-Content -Raw deploy/private-demo-manifest.py |
+  docker compose @stack exec -T backend python - @approved
+if ($LASTEXITCODE) { throw 'Snapshot validation failed. Do not start the gateway.' }
+$manifest | Set-Content -Encoding utf8NoBOM (Join-Path $tls 'demo-config.json')
 $config = (Resolve-Path docs/examples/private-demo.nginx.conf).Path
 docker run --rm --name repobrain-private-gateway --network "${project}_default" `
   -p '127.0.0.1:8443:8443' --read-only --tmpfs /tmp `
@@ -89,6 +95,16 @@ docker run --rm --name repobrain-private-gateway --network "${project}_default" 
   -v "${tls}:/run/demo:ro" -v "${config}:/etc/nginx/nginx.conf:ro" `
   "${project}-frontend"
 ```
+
+The manifest generator checks completed ingestion, pinned snapshot identity,
+graph analysis and lexical index readiness. Build and verify the optional
+vector index before demonstrating vector, hybrid or graph-enhanced search.
+Regenerate the manifest with the approved UUIDs when the selection changes.
+The gateway reads the mounted file on each request, and viewers can reload
+the page to see changes. No frontend rebuild is needed. Keep only approved
+public snapshots in the isolated demo database. The manifest limits the UI's
+selection, while the gateway independently enforces authentication and its
+read-only API allowlist.
 
 Stop if any preparation or build fails. In another PowerShell terminal,
 verify the port list and use the real trusted CA file. The authenticated
@@ -101,11 +117,18 @@ $base = 'https://localhost:8443'
 $ca = $env:REPOBRAIN_DEMO_CA_FILE
 $snapshot = ([guid]$env:REPOBRAIN_DEMO_SNAPSHOT).ToString()
 curl.exe --cacert $ca -sS -o NUL -w '%{http_code}' "$base/"
+curl.exe --cacert $ca -sS -o NUL -w '%{http_code}' "$base/demo-config.json"
+curl.exe --cacert $ca --user $env:REPOBRAIN_DEMO_VIEWER "$base/demo-config.json"
 curl.exe --cacert $ca --user $env:REPOBRAIN_DEMO_VIEWER "$base/api/v1/snapshots/$snapshot/graph"
 curl.exe --cacert $ca --user $env:REPOBRAIN_DEMO_VIEWER -X POST -sS -o NUL -w '%{http_code}' "$base/api/v1/repositories/ingestions"
 ```
 
-Expect 401, graph JSON with 200, and 405 respectively. Verify that
+Expect 401 for both unauthenticated requests, 200 with the approved manifest,
+200 with graph JSON, and 405 for the write request. In the browser, verify
+that only the approved snapshots appear and the import and AI answer
+controls are absent. An authenticated request for a missing manifest returns
+503. With a missing or invalid manifest, the interface keeps mutation
+controls hidden and shows a configuration error. Verify that
 `docker compose @stack ps` lists no host ports for backend or database,
 and no ordinary frontend service is running. Automation from the root
 is `pwsh -NoProfile -File tests/private_demo_smoke.ps1`. It starts only

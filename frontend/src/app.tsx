@@ -94,10 +94,14 @@ function Shell({ snapshot, id, children }: { snapshot?: Snapshot; id?: string; c
 
 function SnapshotRoute() {
   const { snapshotId = '', page = '' } = useParams()
-  const snapshot = useSnapshot(snapshotId)
   const demo = useDemo()
+  const approved = !demo.readOnly || demo.snapshots.some((entry) => entry.snapshot_id === snapshotId)
+  const snapshot = useSnapshot(snapshotId, approved)
   const record = snapshot.data
   if (!uuidPattern.test(snapshotId)) return <Shell><Empty>This snapshot link has an invalid UUID.</Empty></Shell>
+  if (!approved) return <Shell>{demo.loading ? <Busy>Loading snapshots</Busy> : demo.error
+    ? <ErrorNotice error={demo.error} />
+    : <Empty>This snapshot is not available in the demo.</Empty>}</Shell>
   if (page !== 'repository' && !items.some((item) => item.key === page)) return <Navigate replace to={'/snapshots/' + snapshotId + '/overview'} />
   return <Shell snapshot={record} id={snapshotId}>
     {snapshot.isError && <ErrorNotice error={snapshot.error} />}
