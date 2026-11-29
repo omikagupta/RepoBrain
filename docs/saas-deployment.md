@@ -142,7 +142,9 @@ only the operator runs migrations.
 
 The backend reads Render's injected `PORT`, refuses the local profile,
 checks the current migrated schema and pgvector before serving, and
-uses at most two pooled connections without overflow. Keep separate
+uses at most two application-pool connections without overflow. Enabling
+managed project preparation adds one dedicated session connection for the
+worker lock. Keep separate
 process health at `/healthz`. Permit only the exact frontend HTTPS
 origin in CORS and public Auth redirects. Copy no DB, signing,
 Supabase service-role, GitHub or model credentials into Vite variables.

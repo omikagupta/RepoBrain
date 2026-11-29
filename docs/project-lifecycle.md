@@ -29,7 +29,12 @@ profile assigns new projects to a single local operator workspace.
   Existing workspace repository grants and shared snapshots are retained.
   Hosted operators can revoke a repository grant in Workspace settings.
 
-A PostgreSQL lease serializes project preparation across instances. Job
+A PostgreSQL session lock serializes active preparation across instances,
+including when cleanup runs past the ten-minute lease. An enabled worker
+uses one dedicated database connection for that lock without holding an
+open transaction. For hosted deployments this connection is additional
+to the regular application pool. Use a direct or session-pooled connection.
+The nine-minute process budget starts before the durable claim. Job
 updates are fenced by the claimed token and deadline. A graceful shutdown
 releases the lease. After a hard stop, the remaining lease can delay a
 retry by up to ten minutes. Graph and lexical preparation are idempotent

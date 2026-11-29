@@ -1,5 +1,6 @@
 import asyncio
-from uuid import uuid4
+from collections.abc import Awaitable, Callable
+from uuid import UUID, uuid4
 
 import httpx
 import pytest
@@ -15,6 +16,125 @@ from repobrain.main import create_app
 from repobrain.project_worker import ProjectWorker, Superseded
 from repobrain.projects import LOCAL_OWNER, workspace_for
 from repobrain.settings import Settings
+
+
+@pytest.mark.postgres
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("stage", "builder"),
+    [("analyzing", "analyze_snapshot"), ("indexing", "build_index")],
+)
+async def test_cancel_and_retry_while_preparing(
+    migrated_database: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    stage: str,
+    builder: str,
+) -> None:
+    from repobrain import project_worker
+
+    started, resume = asyncio.Event(), asyncio.Event()
+    original: Callable[..., Awaitable[object]] = getattr(project_worker, builder)
+
+    async def pause(*args: object) -> object:
+        started.set()
+        await resume.wait()
+        return await original(*args)
+
+    monkeypatch.setattr(project_worker, builder, pause)
+    fixture = FixtureGitHub("sample/preparation-" + uuid4().hex)
+    app = create_app(migrated_database, github_transport=fixture.transport())
+    async with (
+        app.router.lifespan_context(app),
+        httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://local"
+        ) as client,
+    ):
+        response = await client.post(
+            "/api/v1/projects", json={"repository": fixture.repository}
+        )
+        assert response.status_code == 202
+        path = "/api/v1/projects/" + response.json()["id"]
+        await asyncio.wait_for(started.wait(), 10)
+        assert (await client.get(path)).json()["state"] == stage
+        assert (await client.post(path + "/jobs/cancel")).json()["state"] == "cancelled"
+        assert (await client.delete(path)).status_code == 409
+        assert (await client.post(path + "/jobs/retry")).json()["state"] == "queued"
+        assert (await client.get(path)).json()["state"] == "queued"
+        resume.set()
+        async with asyncio.timeout(15):
+            while (await client.get(path)).json()["state"] != "completed":
+                await asyncio.sleep(0.2)
+        assert (await client.get(path)).json()["commit_sha"] == SHA
+        async with asyncio.timeout(5):
+            while (await client.delete(path)).status_code == 409:
+                await asyncio.sleep(0.2)
+
+
+class PausedPreparation(ProjectWorker):
+    entered: asyncio.Event
+
+    async def prepare(self, project_id: UUID, token: UUID) -> None:
+        self.entered.set()
+        await asyncio.Event().wait()
+
+
+@pytest.mark.postgres
+@pytest.mark.asyncio
+async def test_project_guard_blocks_other_workers_through_expiry_and_timeout(
+    migrated_database: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from repobrain import project_worker
+
+    engine = create_database_engine(migrated_database)
+    guard = create_database_engine(migrated_database, project_guard=True)
+    other_guard = create_database_engine(migrated_database, project_guard=True)
+    sessions = create_session_factory(engine)
+    try:
+        async with httpx.AsyncClient() as upstream:
+            ingestion = IngestionService(sessions, upstream, migrated_database)
+            worker = PausedPreparation(ingestion)
+            worker.entered = asyncio.Event()
+            other = ProjectWorker(ingestion)
+            async with sessions.begin() as session:
+                workspace = await workspace_for(session, LOCAL_OWNER, create_local=True)
+                assert workspace is not None
+                project = Project(
+                    workspace_id=workspace.id,
+                    name="Guard test",
+                    repository="sample/" + uuid4().hex,
+                    requested_ref="",
+                )
+                session.add(project)
+                await session.flush()
+                session.add(ProjectJob(project_id=project.id))
+            async with asyncio.TaskGroup() as tasks:
+                running = tasks.create_task(worker.run_once(guard))
+                await asyncio.wait_for(worker.entered.wait(), 5)
+                async with sessions.begin() as session:
+                    job = await session.get_one(ProjectJob, project.id)
+                    token = job.token
+                    await session.execute(
+                        update(ProjectJob)
+                        .where(ProjectJob.project_id == project.id)
+                        .values(lease_until=func.statement_timestamp())
+                    )
+                await other.run_once(other_guard)
+                async with sessions() as session:
+                    assert (
+                        await session.get_one(ProjectJob, project.id)
+                    ).token == token
+                running.cancel()
+
+            monkeypatch.setattr(project_worker, "PROCESS_TIMEOUT", 0)
+            await other.run_once(other_guard)
+            async with sessions.begin() as session:
+                job = await session.get_one(ProjectJob, project.id)
+                assert job.state == "failed" and job.token is None
+                await session.delete(await session.get_one(Project, project.id))
+    finally:
+        await other_guard.dispose()
+        await guard.dispose()
+        await engine.dispose()
 
 
 @pytest.mark.postgres
@@ -110,13 +230,15 @@ async def test_project_lifecycle(migrated_database: Settings) -> None:
         assert invalid.status_code == 422
         for fixture in fixtures:
             payload = {"repository": "https://github.com/" + fixture.repository}
-            created = await client.post(base, headers=alice, json=payload)
+            created, duplicate = await asyncio.gather(
+                client.post(base, headers=alice, json=payload),
+                client.post(base, headers=alice, json=payload),
+            )
             assert created.status_code == 202, created.text
             path = base + "/" + created.json()["id"]
             paths.append(path)
-            assert (await client.post(base, headers=alice, json=payload)).json()[
-                "id"
-            ] == created.json()["id"]
+            assert duplicate.status_code == 202
+            assert duplicate.json()["id"] == created.json()["id"]
         await asyncio.wait_for(fixtures[0].entered.wait(), 10)
         running = (await client.get(paths[0], headers=alice)).json()
         assert running["state"] == "ingesting"

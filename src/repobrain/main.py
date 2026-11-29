@@ -140,10 +140,15 @@ def create_app(
                     app.state.database_sessions, client, settings
                 )
                 app.state.ingestion = service
-                worker = (
-                    asyncio.create_task(ProjectWorker(service).run())
+                guard = (
+                    create_database_engine(settings, project_guard=True)
                     if settings.deployment_mode == "local"
                     or settings.hosted_prepare_indexes
+                    else None
+                )
+                worker = (
+                    asyncio.create_task(ProjectWorker(service).run(guard))
+                    if guard is not None
                     else None
                 )
                 try:
@@ -152,6 +157,8 @@ def create_app(
                     if worker is not None:
                         worker.cancel()
                         await asyncio.gather(worker, return_exceptions=True)
+                    if guard is not None:
+                        await guard.dispose()
                     app.state.ingestion = None
                     await service.close()
         finally:

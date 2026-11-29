@@ -6,6 +6,7 @@ from datetime import timedelta
 from uuid import UUID, uuid4
 
 from sqlalchemy import func, or_, select, text
+from sqlalchemy.ext.asyncio import AsyncEngine
 
 from repobrain.database.models import (
     IngestionState,
@@ -23,6 +24,8 @@ from repobrain.search.service import build_index
 logger = logging.getLogger(__name__)
 ACTIVE = ("queued", "ingesting", "analyzing", "indexing")
 LEASE = timedelta(minutes=10)
+PROCESS_TIMEOUT = 540
+WORKER_LOCK = 791279510126712046
 
 
 class Superseded(Exception):
@@ -76,12 +79,13 @@ class ProjectWorker:
         snapshot_id: UUID | None = None,
         error: str | None = None,
     ) -> None:
+        cancelled = False
         async with self.sessions.begin() as session:
             project = await session.get(Project, project_id, with_for_update=True)
             if project is None:
                 raise Superseded
             job = await session.get(ProjectJob, project_id, with_for_update=True)
-            if job is None or job.token != token or job.state not in ACTIVE[1:]:
+            if job is None or job.token != token:
                 raise Superseded
             now = await session.scalar(select(func.statement_timestamp()))
             assert now is not None
@@ -89,7 +93,14 @@ class ProjectWorker:
                 raise Superseded
             if snapshot_id is not None:
                 project.snapshot_id = snapshot_id
-            job.state, job.error, job.updated_at = state, error, now
+            if job.state not in ACTIVE[1:]:
+                # Keep the resolved immutable snapshot even if the owner
+                # cancelled and requeued while GitHub resolution was in flight.
+                cancelled = True
+            else:
+                job.state, job.error, job.updated_at = state, error, now
+        if cancelled:
+            raise Superseded
 
     async def release(self, project_id: UUID, token: UUID) -> None:
         async with self.sessions.begin() as session:
@@ -144,12 +155,35 @@ class ProjectWorker:
         await build_index(self.sessions, status.snapshot_id)
         await self.update(project_id, token, "completed")
 
-    async def run(self) -> None:
+    async def run_once(self, guard: AsyncEngine) -> None:
+        async with guard.connect() as connection:
+            await connection.execution_options(isolation_level="AUTOCOMMIT")
+            locked = None
+            try:
+                locked = await connection.scalar(
+                    text("SELECT pg_try_advisory_lock(:key)"), {"key": WORKER_LOCK}
+                )
+                if locked:
+                    deadline = asyncio.get_running_loop().time() + PROCESS_TIMEOUT
+                    claim = await self.claim()
+                    if claim is not None:
+                        await self.process(*claim, deadline)
+            finally:
+                # Also unlock if cancellation interrupted the acquisition round trip.
+                try:
+                    if locked is not False and not connection.invalidated:
+                        await connection.execute(
+                            text("SELECT pg_advisory_unlock(:key)"),
+                            {"key": WORKER_LOCK},
+                        )
+                except BaseException:
+                    await connection.invalidate()
+                    raise
+
+    async def run(self, guard: AsyncEngine) -> None:
         while True:
             try:
-                claim = await self.claim()
-                if claim is not None:
-                    await self.process(*claim)
+                await self.run_once(guard)
             except Exception as exc:
                 logger.warning(
                     "project_worker_error",
@@ -161,9 +195,11 @@ class ProjectWorker:
                 )
             await asyncio.sleep(1)
 
-    async def process(self, project_id: UUID, token: UUID) -> None:
+    async def process(self, project_id: UUID, token: UUID, deadline: float) -> None:
         try:
-            async with asyncio.timeout(540):
+            if asyncio.get_running_loop().time() >= deadline:
+                raise TimeoutError
+            async with asyncio.timeout_at(deadline):
                 await self.prepare(project_id, token)
         except Superseded:
             pass
