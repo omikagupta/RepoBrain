@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { createHash } from 'node:crypto'
-import bundle from '../pages-data/snapshot.json'
+import bundle from '../pages-data/snapshot.json' with { type: 'json' }
 
 test('approved source hashes and exported graph agree with the pinned snapshot', () => {
   expect(bundle.snapshot.repository).toBe('hukkin/tomli')
@@ -46,7 +46,7 @@ test('search, source and graph work from a project subpath without API requests'
   await page.getByRole('button', { name: 'Apply filters' }).click()
   await page.getByRole('button', { name: /tomli\._parser.*_parser\.py/ }).click()
   await page.getByText(/Text view/).click()
-  await expect(page.getByText('CONTAINS', { exact: true }).first()).toBeVisible()
+  await expect(page.locator('.text-graph').getByText('CONTAINS →', { exact: true }).first()).toBeVisible()
   await page.getByRole('link', { name: 'Research & evaluation' }).click()
   await expect(page.getByRole('table')).toBeVisible()
   expect(external).toEqual([])
