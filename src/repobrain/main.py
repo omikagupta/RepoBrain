@@ -30,6 +30,8 @@ from repobrain.ingestion.github import IngestionError
 from repobrain.ingestion.routes import router as ingestion_router
 from repobrain.ingestion.service import IngestionService
 from repobrain.observability import RequestMiddleware, configure_logging, error_response
+from repobrain.project_worker import ProjectWorker
+from repobrain.projects import router as projects_router
 from repobrain.quotas import QuotaExceeded
 from repobrain.search.embedding import EmbeddingProvider, LocalOnnxProvider
 from repobrain.search.readiness import router as readiness_router
@@ -58,7 +60,7 @@ async def verify_database(
                     "AND to_regtype('vector') IS NOT NULL"
                 )
             )
-            if versions == ["0007_hosted_cache"] and vector:
+            if versions == ["0008_project_lifecycle"] and vector:
                 if not check_browser_roles or not await session.scalar(
                     text(
                         """
@@ -138,9 +140,25 @@ def create_app(
                     app.state.database_sessions, client, settings
                 )
                 app.state.ingestion = service
+                guard = (
+                    create_database_engine(settings, project_guard=True)
+                    if settings.deployment_mode == "local"
+                    or settings.hosted_prepare_indexes
+                    else None
+                )
+                worker = (
+                    asyncio.create_task(ProjectWorker(service).run(guard))
+                    if guard is not None
+                    else None
+                )
                 try:
                     yield
                 finally:
+                    if worker is not None:
+                        worker.cancel()
+                        await asyncio.gather(worker, return_exceptions=True)
+                    if guard is not None:
+                        await guard.dispose()
                     app.state.ingestion = None
                     await service.close()
         finally:
@@ -189,6 +207,7 @@ def create_app(
         app.include_router(router, dependencies=[Depends(protect)] if hosted else None)
     if hosted:
         app.include_router(workspace_router)
+    app.include_router(projects_router)
 
     @app.exception_handler(ExplorationError)
     async def handle_exploration_error(

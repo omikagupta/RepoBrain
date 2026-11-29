@@ -1,4 +1,18 @@
 import { expect, test } from '@playwright/test'
+
+test('imports a fixture repository and reopens the project after refresh', async ({ page }) => {
+  await page.goto('/projects')
+  await page.getByLabel('GitHub repository').fill('https://github.com/sample/browser-project')
+  await page.getByRole('button', { name: 'Create project' }).click()
+  const project = page.getByRole('article').filter({ hasText: 'sample/browser-project' })
+  await expect(project.getByRole('link', { name: 'Open workbench' })).toBeVisible({ timeout: 20_000 })
+  await page.reload()
+  await expect(project).toContainText('Ready')
+  await capture(page, 'projects')
+  await project.getByRole('link', { name: 'Open workbench' }).click()
+  await expect(page.getByRole('heading', { name: 'sample/browser-project' })).toBeVisible()
+  await expect(page.getByText('python-lines-v1', { exact: true })).toBeVisible()
+})
 import type { Page } from '@playwright/test'
 
 const id = '9bdaf39e-b9e0-4acf-89a5-0bfcdda66f53'
