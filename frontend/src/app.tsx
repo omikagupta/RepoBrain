@@ -1,44 +1,85 @@
 import { lazy, Suspense, useState } from 'react'
-import { Activity, ArrowRight, BookOpen, GitBranch, GitFork, LayoutDashboard, Moon, Network, Search, Sparkles, Sun } from 'lucide-react'
-import { Link, Navigate, NavLink, Route, Routes, useLocation, useParams } from 'react-router-dom'
+import { Activity, ArrowRight, BookOpen, ChevronDown, ChevronRight, FileCode2, FlaskConical, GitBranch, GitFork, LayoutDashboard, Moon, Network, PanelLeftClose, PanelLeftOpen, Search, Sparkles, Sun } from 'lucide-react'
+import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { useQuery } from '@tanstack/react-query'
+import { api } from './api/client'
 import { uuidPattern } from './api/validation'
 import type { Snapshot } from './api/contracts'
-import { Overview, RepositoryPage, useSnapshot } from './features/repository'
+import { Overview, RepositoryPage, savedSnapshots, useSnapshot } from './features/repository'
 import { SearchPage, AnswerPage } from './features/retrieval'
 import { Busy, Empty, ErrorNotice, Heading } from './ui'
+import { AuthBoundary, hosted } from './features/auth'
+import { WorkspacePage } from './features/workspace'
+import { SourcePage } from './features/source'
+import { ResearchPage } from './features/research'
+import { useDemo } from './features/demo'
 
 const GraphPage = lazy(() => import('./features/graph').then(({ GraphPage }) => ({ default: GraphPage })))
 
 const items = [
   { key: 'overview', label: 'Overview', icon: LayoutDashboard },
-  { key: 'repository', label: 'Repository workspace', icon: BookOpen },
   { key: 'search', label: 'Code search', icon: Search },
-  { key: 'answers', label: 'AI answers', icon: Sparkles },
   { key: 'graph', label: 'Dependency graph', icon: Network },
+  { key: 'source', label: 'Source explorer', icon: FileCode2 },
+  { key: 'research', label: 'Research & evaluation', icon: FlaskConical },
+  { key: 'answers', label: 'AI answers', icon: Sparkles },
 ]
+
+function Mark() {
+  return <svg width="25" height="25" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+    <path d="M3 8h8l3 3h11v12H3z" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
+    <path d="M8 17h5l4-3m-4 3 4 3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+    <circle cx="8" cy="17" r="1.4" fill="currentColor" /><circle cx="18" cy="14" r="1.4" fill="currentColor" /><circle cx="18" cy="20" r="1.4" fill="currentColor" />
+  </svg>
+}
 
 function Shell({ snapshot, id, children }: { snapshot?: Snapshot; id?: string; children: React.ReactNode }) {
   const [theme, setTheme] = useState(() => {
-    try { return localStorage.getItem('repobrain.theme') === 'light' ? 'light' : 'dark' } catch { return 'dark' }
+    try { return localStorage.getItem('repobrain.theme') === 'dark' ? 'dark' : 'light' } catch { return 'light' }
+  })
+  const [collapsed, setCollapsed] = useState(() => {
+    try { return localStorage.getItem('repobrain.sidebar') === 'collapsed' } catch { return false }
   })
   const location = useLocation()
-  const section = items.find((item) => location.pathname.endsWith('/' + item.key))?.label ?? (location.pathname === '/repositories' ? 'Repository workspace' : 'Overview')
-  return <div className="shell" data-theme={theme}>
+  const navigate = useNavigate()
+  const demo = useDemo()
+  const workspace = useQuery({ queryKey: ['workspace'], queryFn: ({ signal }) => api.workspace(signal), enabled: hosted })
+  const options = (hosted ? workspace.data?.snapshots ?? [] : demo.readOnly ? demo.snapshots : savedSnapshots()).filter((item) => item.snapshot_id !== id)
+  const choices = snapshot ? [snapshot, ...options] : options
+  const section = items.find((item) => location.pathname.endsWith('/' + item.key))?.label ?? (location.pathname.endsWith('/repository') || location.pathname === '/repositories' ? 'Repository workspace' : 'Overview')
+  const repositoryRoute = hosted ? '/' : '/repositories'
+  return <div className="shell" data-theme={theme} data-collapsed={collapsed}>
     <a href="#workspace-main" className="skip">Skip to content</a>
     <aside className="sidebar">
-      <Link to={id ? '/snapshots/' + id + '/overview' : '/'} className="brand"><span className="brand-mark"><Network size={22} /></span><span><strong>RepoBrain</strong><small>Code intelligence</small></span></Link>
+      <div className="brand-row"><Link to="/" aria-label="RepoBrain home" className="brand"><span className="brand-mark"><Mark /></span><strong>RepoBrain</strong></Link>
+        <button className="icon-btn collapse-toggle" type="button" aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} aria-expanded={!collapsed} aria-controls="workspace-navigation" onClick={() => {
+          setCollapsed(!collapsed)
+          try { localStorage.setItem('repobrain.sidebar', collapsed ? 'expanded' : 'collapsed') } catch { /* optional preference */ }
+        }}>{collapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}</button>
+      </div>
+      {choices.length && !collapsed ? <label className="repo-selector repo-select">
+        <GitFork size={16} /><span><small>Repository snapshot</small>
+        <select aria-label="Repository snapshot" value={snapshot?.snapshot_id ?? ''} onChange={(event) => {
+          if (event.target.value) navigate('/snapshots/' + event.target.value + '/overview')
+        }}>
+          {!snapshot && <option value="">Choose a snapshot</option>}
+          {choices.map((item) => <option key={item.snapshot_id} value={item.snapshot_id}>{item.repository} · {item.commit_sha.slice(0, 7)}</option>)}
+        </select></span>
+      </label> : <Link className="repo-selector" to={repositoryRoute} aria-label="Switch repository" title="Switch repository">
+        <GitFork size={16} /><span><small>Repository</small><strong>{snapshot?.repository ?? 'Choose a snapshot'}</strong></span><ChevronDown size={14} />
+      </Link>}
       <div className="nav-section">WORKSPACE</div>
-      <nav aria-label="Workspace">
-        {items.map(({ key, label, icon: Icon }) => {
-          const destination = id ? '/snapshots/' + id + '/' + key : key === 'repository' ? '/repositories' : key === 'overview' ? '/' : ''
-          return destination ? <NavLink key={key} to={destination} end><Icon size={17} /><span>{label}</span></NavLink>
+      <nav id="workspace-navigation" aria-label="Workspace">
+        {items.filter(({ key }) => key !== 'answers' || !demo.readOnly).map(({ key, label, icon: Icon }) => {
+          const destination = id ? '/snapshots/' + id + '/' + key : key === 'research' ? '/research' : key === 'overview' ? '/' : ''
+          return destination ? <NavLink key={key} to={destination} end aria-label={label} title={label}><Icon size={17} /><span>{label}</span></NavLink>
             : <span key={key} className="disabled-nav" aria-disabled="true"><Icon size={17} /><span>{label}</span></span>
         })}
       </nav>
-      <div className="sidebar-foot"><Link to="/repositories"><GitFork size={16} /> Switch snapshot</Link></div>
+      <div className="sidebar-foot"><NavLink to={id ? '/snapshots/' + id + '/repository' : '/repositories'} aria-label="Repository workspace" title="Repository workspace"><BookOpen size={16} /><span>Repository workspace</span></NavLink></div>
     </aside>
     <div className="work-area">
-      <header className="topbar"><div className="breadcrumb"><GitFork size={16} /><span>{snapshot?.repository ?? 'Workspace'}</span><span className="separator">/</span><strong>{section}</strong></div>
+      <header className="topbar"><nav aria-label="Breadcrumb" className="breadcrumb"><Link to={id ? '/snapshots/' + id + '/overview' : '/'}>{snapshot?.repository ?? 'Workspace'}</Link><ChevronRight size={13} className="separator" /><strong aria-current="page">{section}</strong></nav>
         <div className="row top-actions">{snapshot && <span className="commit-pill" title={snapshot.commit_sha}><GitBranch size={14} /><code>{snapshot.commit_sha.slice(0, 12)}</code></span>}
           <button className="icon-btn" aria-label={theme === 'dark' ? 'Use light theme' : 'Use dark theme'} type="button" onClick={() => {
             const next = theme === 'dark' ? 'light' : 'dark'
@@ -53,28 +94,39 @@ function Shell({ snapshot, id, children }: { snapshot?: Snapshot; id?: string; c
 
 function SnapshotRoute() {
   const { snapshotId = '', page = '' } = useParams()
-  const snapshot = useSnapshot(snapshotId)
+  const demo = useDemo()
+  const approved = !demo.readOnly || demo.snapshots.some((entry) => entry.snapshot_id === snapshotId)
+  const snapshot = useSnapshot(snapshotId, approved)
   const record = snapshot.data
   if (!uuidPattern.test(snapshotId)) return <Shell><Empty>This snapshot link has an invalid UUID.</Empty></Shell>
-  if (!items.some((item) => item.key === page)) return <Navigate replace to={'/snapshots/' + snapshotId + '/overview'} />
+  if (!approved) return <Shell>{demo.loading ? <Busy>Loading snapshots</Busy> : demo.error
+    ? <ErrorNotice error={demo.error} />
+    : <Empty>This snapshot is not available in the demo.</Empty>}</Shell>
+  if (page !== 'repository' && !items.some((item) => item.key === page)) return <Navigate replace to={'/snapshots/' + snapshotId + '/overview'} />
   return <Shell snapshot={record} id={snapshotId}>
     {snapshot.isError && <ErrorNotice error={snapshot.error} />}
     {snapshot.isPending && <Busy>Loading snapshot</Busy>}
     {record && (record.state === 'pending' || record.state === 'running') && <div className="notice polling"><Activity size={16} /> Ingestion is {record.state}. <button className="quiet" onClick={snapshot.refresh}>Refresh status</button></div>}
     {page === 'repository' && <RepositoryPage key={snapshotId} id={snapshotId} snapshot={record} />}
+    {page === 'research' && <ResearchPage />}
     {record && page === 'overview' && <Overview key={snapshotId} snapshot={record} />}
-    {record && !['overview', 'repository'].includes(page) && (record.state !== 'completed'
+    {record && !['overview', 'repository', 'research'].includes(page) && (record.state !== 'completed'
       ? <Empty>Ingestion must complete before opening this workspace.</Empty>
-      : page === 'search' ? <SearchPage key={snapshotId} id={snapshotId} /> : page === 'answers'
-        ? <AnswerPage key={snapshotId} id={snapshotId} /> : <Suspense fallback={<Busy>Loading dependency explorer</Busy>}><GraphPage key={snapshotId} id={snapshotId} /></Suspense>)}
+      : page === 'search' ? <SearchPage key={snapshotId} id={snapshotId} /> : page === 'source' ? <SourcePage key={snapshotId} id={snapshotId} /> : page === 'answers'
+        ? hosted || demo.readOnly ? <Empty>AI answers are unavailable in this workspace.</Empty> : <AnswerPage key={snapshotId} id={snapshotId} />
+        : <Suspense fallback={<Busy>Loading dependency explorer</Busy>}><GraphPage key={snapshotId} id={snapshotId} /></Suspense>)}
   </Shell>
 }
 function Home() {
-  return <Shell><div className="page-stack"><Heading eyebrow="Repository intelligence" title="Explore a pinned codebase">Open a snapshot to search source, trace dependencies, and ask evidence-grounded questions.</Heading><section className="panel welcome"><Network size={36} /><h2>Choose a repository</h2><p>Import a public Python repository or reopen an existing snapshot by UUID.</p><Link className="button primary" to="/repositories">Open repository workspace <ArrowRight size={16} /></Link></section></div></Shell>
+  const demo = useDemo()
+  if (demo.snapshots.length === 1) return <Navigate replace to={'/snapshots/' + demo.snapshots[0].snapshot_id + '/overview'} />
+  return <Shell><div className="page-stack"><Heading eyebrow="Workspace" title="Repositories">Open a pinned source snapshot.</Heading><Link className="button primary self-start" to="/repositories">Open repository workspace <ArrowRight size={16} /></Link></div></Shell>
 }
 export function App() {
-  return <Routes><Route path="/" element={<Home />} /><Route path="/repositories" element={<Shell><RepositoryPage /></Shell>} />
+  const routes = <Routes><Route path="/" element={hosted ? <Shell><WorkspacePage /></Shell> : <Home />} /><Route path="/repositories" element={<Shell><RepositoryPage /></Shell>} />
+    <Route path="/research" element={<Shell><ResearchPage /></Shell>} />
     <Route path="/snapshots/:snapshotId" element={<SnapshotRoute />} />
     <Route path="/snapshots/:snapshotId/:page" element={<SnapshotRoute />} />
     <Route path="*" element={<Navigate to="/" replace />} /></Routes>
+  return hosted ? <AuthBoundary>{routes}</AuthBoundary> : routes
 }

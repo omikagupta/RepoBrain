@@ -1,16 +1,17 @@
 import { AlertCircle, ArrowUpRight, BookOpen, ChevronRight, CircleHelp, Code2, GitBranch, LoaderCircle } from 'lucide-react'
-import { useId, useState } from 'react'
+import { useId, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { ApiError } from './api/client'
 import type { Identity, Mode, Policy, Provenance } from './api/contracts'
 import { pinnedLink, sourceLines } from './api/validation'
+import { highlightPython } from './pythonHighlight'
 
 export const modes: { id: Mode; title: string; description: string; score: string }[] = [
-  { id: 'lexical', title: 'Lexical', description: 'Match exact names and tokens in indexed source.', score: 'Lexical score' },
-  { id: 'vector', title: 'Vector', description: 'Find semantically related code using embeddings.', score: 'Cosine similarity' },
-  { id: 'hybrid', title: 'Hybrid RRF', description: 'Fuse lexical and vector ranks without mixing raw scores.', score: 'RRF score' },
-  { id: 'graph-enhanced', title: 'Graph-enhanced', description: 'Expand hybrid seeds through stored dependency edges.', score: 'Graph-enhanced score' },
+  { id: 'lexical', title: 'Lexical', description: 'Use exact symbol names and code tokens.', score: 'Lexical score' },
+  { id: 'vector', title: 'Vector', description: 'Use a short natural-language description of the code you want to find.', score: 'Cosine similarity' },
+  { id: 'hybrid', title: 'Hybrid RRF', description: 'Combine lexical and vector rankings for queries with both identifiers and intent.', score: 'RRF score' },
+  { id: 'graph-enhanced', title: 'Graph-enhanced', description: 'Follow stored dependencies from hybrid matches to look for evidence across files.', score: 'Graph-enhanced score' },
 ]
 
 export function ModeSelect({ mode, onChange }: { mode: Mode; onChange: (mode: Mode) => void }) {
@@ -56,11 +57,15 @@ export function GitHubLink({ identity, path, start, end, url }: { identity: Iden
 }
 
 export function CodeLines({ lines }: { lines: { line_number: number; text: string }[] }) {
+  const highlighted = useMemo(() => highlightPython(lines.map((line) => line.text)), [lines])
   return <div className="code-scroll" tabIndex={0} aria-label="Source excerpt">
-    <pre>{lines.map(({ line_number, text }) => <span className="code-line" key={line_number}><span aria-hidden="true" className="line-number">{line_number}</span><code>{text || ' '}</code></span>)}</pre>
+    <pre>{lines.map(({ line_number }, index) => <span className="code-line" key={line_number}>
+      <span aria-hidden="true" className="line-number">{line_number}</span>
+      <code>{highlighted[index].length ? highlighted[index].map((part) => part.kind
+        ? <span key={part.offset} className={'syntax-' + part.kind}>{part.text}</span> : part.text) : ' '}</code>
+    </span>)}</pre>
   </div>
 }
-
 export function EvidencePanel({ evidence, start, end, path, url, text, lines, children }: {
   evidence: Identity; start: number | null; end: number | null; path: string; url: string; text?: string;
   lines?: { line_number: number; text: string }[]; children?: ReactNode

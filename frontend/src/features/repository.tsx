@@ -7,10 +7,13 @@ import { api } from '../api/client'
 import type { Snapshot } from '../api/contracts'
 import { uuidPattern, validRepository } from '../api/validation'
 import { Busy, Empty, ErrorNotice, Heading, Prepare } from '../ui'
+import { hosted } from './auth'
+import { useDemo } from './demo'
 
 const historyKey = 'repobrain.recent-snapshots'
 type Saved = Pick<Snapshot, 'snapshot_id' | 'repository' | 'commit_sha'>
-function savedSnapshots(): Saved[] {
+export function savedSnapshots(): Saved[] {
+  if (hosted) return []
   try {
     const data: unknown = JSON.parse(localStorage.getItem(historyKey) ?? '[]')
     if (!Array.isArray(data)) return []
@@ -21,18 +24,19 @@ function savedSnapshots(): Saved[] {
   } catch { return [] }
 }
 export function remember(snapshot: Snapshot) {
+  if (hosted) return
   try {
     const { snapshot_id, repository, commit_sha } = snapshot
     const list = savedSnapshots().filter((item) => item.snapshot_id !== snapshot_id)
     localStorage.setItem(historyKey, JSON.stringify([{ snapshot_id, repository, commit_sha }, ...list].slice(0, 12)))
   } catch { /* optional browser history */ }
 }
-export function useSnapshot(id: string) {
+export function useSnapshot(id: string, enabled = true) {
   const [deadline, setDeadline] = useState(() => Date.now() + 5 * 60_000)
   const client = useQueryClient()
   const result = useQuery({
     queryKey: ['snapshot', id, 'ingestion'], queryFn: ({ signal }) => api.snapshot(id, signal),
-    enabled: uuidPattern.test(id),
+    enabled: enabled && uuidPattern.test(id),
     refetchInterval: ({ state }) => Date.now() < deadline &&
       (state.data?.state === 'pending' || state.data?.state === 'running') ? 2500 : false,
   })
@@ -49,6 +53,7 @@ export function useSnapshot(id: string) {
 }
 
 export function RepositoryPage({ id, snapshot }: { id?: string; snapshot?: Snapshot }) {
+  const demo = useDemo()
   const [repo, setRepo] = useState('')
   const [ref, setRef] = useState('')
   const [open, setOpen] = useState('')
@@ -73,6 +78,17 @@ export function RepositoryPage({ id, snapshot }: { id?: string; snapshot?: Snaps
     setFormError('')
     ingest.mutate({ repository: repo.trim(), reference: ref.trim() || undefined })
   }
+  if (demo.readOnly) return <div className="page-stack">
+    <Heading eyebrow="Workspace" title="Prepared repositories">Browse snapshots available in this read-only demo.</Heading>
+    <section className="panel">
+      <div className="panel-title"><GitBranch size={16} /><h2>Available snapshots</h2></div>
+      {demo.loading ? <Busy>Loading snapshots</Busy> : demo.error ? <ErrorNotice error={demo.error} /> : demo.snapshots.length
+        ? <ul className="list">{demo.snapshots.map((item) => <li key={item.snapshot_id}>
+          <Link to={'/snapshots/' + item.snapshot_id + '/overview'}><strong>{item.repository}</strong><code>{item.commit_sha.slice(0, 12)}</code><ArrowRight size={16} /></Link>
+        </li>)}</ul>
+        : <Empty>No snapshots have been prepared for this demo.</Empty>}
+    </section>
+  </div>
   return <div className="page-stack"><Heading eyebrow="Workspace" title="Repositories">Import a public Python repository or reopen a pinned snapshot.</Heading>
     <div className="columns">
       <section className="panel"><div className="panel-title"><Plus size={17} /><h2>Import repository</h2></div>
@@ -105,28 +121,28 @@ export function RepositoryPage({ id, snapshot }: { id?: string; snapshot?: Snaps
       {recent.length ? <ul className="list">{recent.map((item) => <li key={item.snapshot_id}><Link to={'/snapshots/' + item.snapshot_id + '/overview'}><strong>{item.repository}</strong><code>{item.commit_sha.slice(0, 12)}</code><ArrowRight size={16} /></Link></li>)}</ul>
         : <Empty>Snapshots opened on this browser appear here.</Empty>}
     </section>
-    {id && snapshot?.state === 'completed' && <Prepare id={id} />}
+    {!hosted && id && snapshot?.state === 'completed' && <Prepare id={id} />}
   </div>
 }
 
 export function Overview({ snapshot }: { snapshot: Snapshot }) {
+  const demo = useDemo()
   const id = snapshot.snapshot_id
   const ready = useQuery({ queryKey: ['snapshot', id, 'readiness'], queryFn: ({ signal }) => api.readiness(id, signal), enabled: snapshot.state === 'completed' })
   const graph = useQuery({ queryKey: ['snapshot', id, 'summary'], queryFn: ({ signal }) => api.summary(id, signal), enabled: ready.data?.graph_analyzed === true })
   const metrics = [
     { title: 'Stored source files', value: snapshot.file_count, icon: FileCode2 },
-    { title: 'Analyzed files', value: graph.data?.analyzed_files, icon: CodeFile },
     { title: 'Graph nodes', value: graph.data?.node_count, icon: Network },
     { title: 'Directed edges', value: graph.data?.edge_count, icon: GitFork },
   ]
-  return <div className="page-stack"><Heading eyebrow="Snapshot overview" title={snapshot.repository}>Explore the indexed source and dependency relationships for this immutable commit.</Heading>
+  return <div className="page-stack"><Heading eyebrow="Repository snapshot" title={snapshot.repository}>Readiness and source indexes for this pinned commit.</Heading>
     <div className="metrics">{metrics.map(({ title, value, icon: Icon }) => <div className="metric" key={title}><div><Icon size={17} />{title}</div><strong>{value === undefined ? '—' : value.toLocaleString()}</strong></div>)}</div>
     <div className="columns">
       <section className="panel"><div className="panel-title"><Database size={17} /><h2>Snapshot readiness</h2><button type="button" className="quiet" disabled={snapshot.state !== 'completed'} onClick={() => { void ready.refetch(); if (graph.data) void graph.refetch() }}><RefreshCw size={15} /> Refresh</button></div>
         <dl className="readiness"><div><dt>Ingestion</dt><dd className={'badge ' + snapshot.state}>{snapshot.state}</dd></div>
           <div><dt>Graph analysis</dt><dd>{ready.data ? (ready.data.graph_analyzed ? 'Ready' : 'Required') : '—'}</dd></div>
-          <div><dt>Lexical index</dt><dd>{ready.data ? (ready.data.lexical_version ?? 'Required') : '—'}</dd></div>
-          <div><dt>Vector index</dt><dd>{ready.data ? (ready.data.vector_version ?? 'Required') : '—'}</dd></div>
+          <div><dt>Lexical index</dt><dd>{ready.data?.lexical_version ? <><strong>Ready</strong> <code>{ready.data.lexical_version}</code></> : ready.data ? 'Required' : '—'}</dd></div>
+          <div><dt>Vector index</dt><dd>{hosted ? 'Unavailable' : ready.data?.vector_version ? <><strong>Ready</strong> <code>{ready.data.vector_version}</code></> : ready.data ? 'Required' : '—'}</dd></div>
         </dl>
         {ready.isFetching && <Busy>Checking snapshot readiness</Busy>}
         {ready.isError && <ErrorNotice error={ready.error} />}
@@ -134,15 +150,19 @@ export function Overview({ snapshot }: { snapshot: Snapshot }) {
         {graph.data && <div className="pad sub-divider"><p>{graph.data.diagnostic_count} graph diagnostics</p><div className="pills">{graph.data.supported_relationships.map((item) => <code key={item}>{item}</code>)}</div></div>}
       </section>
       <section className="panel"><div className="panel-title"><GitBranch size={17} /><h2>Snapshot identity</h2></div>
-        <dl className="identity pad"><dt>Commit SHA</dt><dd><code>{snapshot.commit_sha}</code></dd><dt>Snapshot UUID</dt><dd><code>{id}</code></dd></dl>
+        <dl className="identity pad"><dt>GitHub commit</dt><dd><a className="commit-link" href={'https://github.com/' + snapshot.repository.split('/').map(encodeURIComponent).join('/') + '/commit/' + encodeURIComponent(snapshot.commit_sha)} target="_blank" rel="noopener noreferrer"><code>{snapshot.commit_sha}</code></a></dd><dt>Snapshot UUID</dt><dd><code>{id}</code></dd></dl>
         <div className="list shortcuts">
           <Link to={'/snapshots/' + id + '/search'}><Search size={17} />Search source<ArrowRight size={15} /></Link>
           <Link to={'/snapshots/' + id + '/graph'}><Network size={17} />Explore dependencies<ArrowRight size={15} /></Link>
-          <Link to={'/snapshots/' + id + '/answers'}><Sparkles size={17} />Ask a question<ArrowRight size={15} /></Link>
+          <Link to={'/snapshots/' + id + '/source'}><FileCode2 size={17} />Browse source<ArrowRight size={15} /></Link>
+          {!demo.readOnly && <Link to={'/snapshots/' + id + '/answers'}><Sparkles size={17} />Ask a question<ArrowRight size={15} /></Link>}
         </div>
       </section>
     </div>
-    {ready.data && (!ready.data.graph_analyzed || !ready.data.lexical_version || !ready.data.vector_version) && <Prepare id={id} />}
+    {!hosted && !demo.readOnly && ready.data && (!ready.data.graph_analyzed || !ready.data.lexical_version || !ready.data.vector_version) && <Prepare id={id} />}
+    {hosted && ready.data && (!ready.data.graph_analyzed || !ready.data.lexical_version) &&
+      <p className="notice">{ready.data.managed_preparation
+        ? 'Graph and lexical preparation may still be running. Refresh readiness to check.'
+        : 'Automatic index preparation is disabled. Contact the operator about snapshot readiness.'}</p>}
   </div>
 }
-const CodeFile = FileCode2

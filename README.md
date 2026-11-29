@@ -17,15 +17,53 @@ Start with the [local workspace setup](#run-the-repobrain-workspace), follow
 the [demo script](docs/demo-script.md), or read the
 [preliminary research report](docs/research-report.md).
 
+The local SaaS authentication profile and its access model are documented in
+[hosted identity and workspace isolation](docs/saas-auth.md).
+See the [zero-cost deployment runbook](docs/saas-deployment.md) for the
+local verification results and live-provider approval gates.
+
 ![RepoBrain snapshot overview with graph and index readiness](docs/screenshots/overview.png)
 
-[Code search screenshot](docs/screenshots/search.png) ·
-[Mobile search screenshot](docs/screenshots/mobile-search.png) ·
-[Dependency explorer screenshot](docs/screenshots/graph.png) ·
-[Grounded answer screenshot](docs/screenshots/answer.png) (deterministic demo)
+[Code search](docs/screenshots/search.png) ·
+[Dependency explorer](docs/screenshots/graph.png) ·
+[Dependency explorer in dark mode](docs/screenshots/graph-dark.png) ·
+[Source explorer](docs/screenshots/source.png) ·
+[Research and evaluation](docs/screenshots/research.png) ·
+[Mobile overview](docs/screenshots/mobile-overview.png)
 
-These screenshots come from the browser smoke test running the production
-frontend, FastAPI and disposable PostgreSQL with a prepared snapshot.
+These screenshots show the production frontend with the prepared
+`hukkin/tomli` snapshot in the loopback-only read-only demo.
+
+## Explore a snapshot
+
+Switch between prepared snapshots, check ingestion and index readiness,
+search across four retrieval modes, and inspect directed dependency
+neighborhoods. Search results and graph nodes link into the source explorer.
+Source links pin the file and line range to the selected Git commit.
+
+Lexical retrieval uses PostgreSQL full-text search. Vector retrieval ranks
+chunks by cosine similarity. Hybrid search combines the two rankings with
+reciprocal rank fusion. Graph-enhanced search adds bounded dependency
+expansion and reports the path that contributed each result. The local
+operator profile can also generate cited answers when a provider is configured.
+
+## What the benchmark found
+
+The frozen benchmark covers 50 questions across three repositories and
+records 600 successful measured retrievals. On 24 cross-file questions,
+graph-enhanced retrieval raised mean Evidence Recall@10 by 1.39 percentage
+points over hybrid RRF (95% paired bootstrap CI −6.94 to +9.72 points).
+Median cross-file latency increased by 25.59 ms. The recall difference is
+inconclusive. The annotations are machine-assisted, and the repository set has
+limited architectural diversity. Reproduction steps, uncertainty, and failure
+cases are available in the [research report](docs/research-report.md).
+
+## Deployment status
+
+The [private demo](docs/private-demo-release.md) uses prepared public snapshots
+and read-only routes. The proposed hosted beta is lexical-first with graph and
+source browsing. Hosted vector retrieval and AI generation are disabled.
+Public deployment remains pending live-provider and gateway verification.
 
 RepoBrain provides a Python 3.12 FastAPI backend and PostgreSQL persistence
 for repositories, commit snapshots, and source files. The source is under

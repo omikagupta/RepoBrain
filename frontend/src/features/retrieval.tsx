@@ -1,7 +1,9 @@
 import { useState } from 'react'
+import { hosted } from './auth'
 import type { FormEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { CircleStop, FileCode2, Search, Sparkles } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import { api } from '../api/client'
 import type { Answer, Mode, SearchResponse } from '../api/contracts'
 import { Busy, Empty, ErrorNotice, EvidencePanel, Heading, ModeSelect, Policies, ProvenancePanel, modes } from '../ui'
@@ -36,19 +38,23 @@ function useSubmission<T>(id: string, name: string, execute: (input: Submission,
 
 export function SearchPage({ id }: { id: string }) {
   const [text, setText] = useState('')
-  const [mode, setMode] = useState<Mode>('hybrid')
+  const [mode, setMode] = useState<Mode>(hosted ? 'lexical' : 'hybrid')
   const [limit, setLimit] = useState('10')
+  const [selection, setSelection] = useState<string | null>(null)
   const request = useSubmission<SearchResponse>(id, 'search', (input, signal) => api.search(id, input.mode, input.text, input.limit, signal))
   const results = request.result.data
+  const hit = results?.results.find((item) => item.chunk_id === selection) ?? results?.results[0]
   const submittedMode = modes.find((entry) => entry.id === request.submission?.mode)
   return <div className="page-stack">
     <Heading eyebrow="Retrieval" title="Code search">Find source evidence in this snapshot using one of four retrieval modes.</Heading>
     <form className="panel pad stack" onSubmit={(e: FormEvent) => {
       e.preventDefault()
-      if (Number(limit) >= 1 && Number(limit) <= 30) request.submit(text, mode, Number(limit))
+      if (Number(limit) >= 1 && Number(limit) <= 30 && request.submit(text, mode, Number(limit))) setSelection(null)
     }}>
       <label className="field">Search query<input placeholder="Search a symbol, concept, or code token" required maxLength={mode === 'vector' ? 512 : 256} value={text} onChange={(event) => setText(event.target.value)} /></label>
-      <div className="form-row"><ModeSelect mode={mode} onChange={setMode} />
+      <div className="form-row">{hosted
+        ? <p>Lexical search is available. Vector, hybrid, graph-enhanced retrieval and AI answers are disabled in hosted mode.</p>
+        : <ModeSelect mode={mode} onChange={setMode} />}
         <label className="field limit">Result limit<input type="number" min={1} max={30} required value={limit} onChange={(e) => setLimit(e.target.value)} /></label>
         <button className="primary" disabled={request.running || !text.trim()}><Search size={16} /> Search</button>
         {request.running && <button type="button" onClick={request.cancel}><CircleStop size={16} /> Cancel search</button>}
@@ -61,8 +67,25 @@ export function SearchPage({ id }: { id: string }) {
       <div className="result-heading"><div><h2>{results.results.length} {results.results.length === 1 ? 'result' : 'results'}</h2><p className="muted">{submittedMode?.title} for “{results.query}”. Scores are specific to the selected mode.</p></div><Policies policy={results} /></div>
       {results.traversal?.truncated && <p className="notice">Graph expansion reached a server limit. Results include the bounded portion.</p>}
       {!results.results.length && <Empty>No source matched this query in the selected mode.</Empty>}
-      {results.results.map((hit) => <article key={hit.chunk_id} className="result">
-        <div className="result-meta"><span className="rank">#{hit.rank}</span><strong>{submittedMode?.score} <code>{hit.score.toPrecision(6)}</code></strong>
+      {hit && <div className="result-workbench">
+        <section aria-label="Ranked matches" className="panel result-list">
+          <div className="panel-title"><FileCode2 size={16} /><h2>Ranked matches</h2></div>
+          <ul className="node-list" onKeyDown={(event) => {
+            if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return
+            const buttons = Array.from(event.currentTarget.querySelectorAll('button'))
+            const index = buttons.indexOf(document.activeElement as HTMLButtonElement)
+            const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1
+              : Math.max(0, Math.min(buttons.length - 1, index + (event.key === 'ArrowDown' ? 1 : -1)))
+            event.preventDefault()
+            buttons[next]?.focus()
+          }}>{results.results.map((item) => <li key={item.chunk_id}>
+            <button type="button" aria-pressed={item.chunk_id === hit.chunk_id} onClick={() => setSelection(item.chunk_id)}>
+              <span className="rank">#{item.rank}</span><span><code>{item.path}</code><small>Lines {item.start_line}–{item.end_line}</small></span>
+            </button>
+          </li>)}</ul>
+        </section>
+        <article className="result">
+        <div className="result-meta"><strong>{submittedMode?.score} <code>{hit.score.toPrecision(6)}</code></strong>
           {hit.channels?.map((channel) => <span key={channel} className="badge">{channel}</span>)}
           {hit.lexical_rank != null && <span>Lexical rank {hit.lexical_rank} · <code>{hit.lexical_score?.toPrecision(6)}</code></span>}
           {hit.vector_rank != null && <span>Vector rank {hit.vector_rank} · <code>{hit.vector_score?.toPrecision(6)}</code></span>}
@@ -72,7 +95,8 @@ export function SearchPage({ id }: { id: string }) {
         <EvidencePanel evidence={hit} path={hit.path} start={hit.start_line} end={hit.end_line} text={hit.text} url={hit.permalink}>
           {hit.provenance && <ProvenancePanel snapshot={id} provenance={hit.provenance} />}
         </EvidencePanel>
-      </article>)}
+        <Link className="button self-start" to={'/snapshots/' + id + '/source?' + new URLSearchParams({ path: hit.path, line: String(hit.start_line) })}>Open in source explorer</Link>
+      </article></div>}
     </section>}
   </div>
 }
