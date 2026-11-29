@@ -27,3 +27,4 @@
   .product-features,.product-steps,.product-research { grid-template-columns:1fr; gap:16px; }
   .product-site figure { margin-top:22px; }
 }
+@media (max-width:710px) { .sidebar-foot:has(a[aria-label="Back to landing page"]) { display:block; margin-top:9px; padding-top:4px; } .sidebar-foot:has(a[aria-label="Back to landing page"]) > a:not([aria-label="Back to landing page"]) { display:none; } }
