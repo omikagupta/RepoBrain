@@ -25,6 +25,7 @@ from repobrain.graph.exploration import (
     read_source,
     require_graph,
 )
+from repobrain.graph.understanding import Understanding, understand
 from repobrain.ingestion.routes import ErrorEnvelope
 
 router = APIRouter(
@@ -45,6 +46,11 @@ async def read_session(request: Request) -> AsyncIterator[AsyncSession]:
 
 
 Db = Annotated[AsyncSession, Depends(read_session)]
+
+
+@router.get("/understanding", summary="Read evidence-backed repository findings")
+async def understanding(snapshot_id: UUID, session: Db) -> Understanding:
+    return await understand(session, snapshot_id)
 
 
 @router.get("/graph", summary="Get graph counts for an analyzed snapshot")

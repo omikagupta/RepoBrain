@@ -28,6 +28,21 @@ export interface GraphSummary extends Identity {
   diagnostic_count: number
   supported_relationships: Relationship[]
 }
+
+export interface EvidenceSpan { path: string; line: number }
+export interface Understanding extends Identity {
+  files: string[]
+  file_count: number
+  node_count: number
+  edge_count: number
+  diagnostics: number
+  symbols: GraphNode[]
+  relationships: (EvidenceSpan & { source: string; target: string; relationship: string })[]
+  entry_candidates: EvidenceSpan[]
+  imports: (EvidenceSpan & { text: string })[]
+  descriptions: (EvidenceSpan & { text: string })[]
+  sampled_files: number
+}
 export interface GraphNode {
   id: string
   snapshot_id: string

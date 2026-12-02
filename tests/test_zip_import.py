@@ -148,6 +148,17 @@ async def test_upload_graph_search_and_deletion(migrated_database: Settings) -> 
             source = await client.get(scope + "/source?path=main.py")
             assert source.json()["source_digest"] == row["source_digest"]
             assert source.json()["permalink"] == ""
+            understanding = await client.get(scope + "/understanding")
+            assert understanding.status_code == 200
+            assert understanding.json()["source_digest"] == row["source_digest"]
+            assert understanding.json()["symbols"][0]["qualified_name"].endswith(
+                ".example"
+            )
+            assert (
+                await client.get(
+                    scope + "/understanding", headers={"X-RepoBrain-Demo": "1"}
+                )
+            ).status_code == 404
             assert (
                 await client.get(scope + "/graph", headers={"X-RepoBrain-Demo": "1"})
             ).status_code == 404
@@ -219,6 +230,7 @@ async def test_hosted_mode_cannot_read_uploaded_snapshot(
         scope = "/api/v1/snapshots/" + row["snapshot_id"]
         for route in (
             "/graph",
+            "/understanding",
             "/nodes",
             "/edges",
             "/readiness",
