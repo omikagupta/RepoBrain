@@ -76,7 +76,7 @@ export function EvidencePanel({ evidence, start, end, path, url, text, lines, ch
     <div className="panel-title"><Code2 size={17} /><strong>{path}</strong>
       {start !== null && <code className="muted">L{start}{end !== start ? '–' + end : ''}</code>}
     </div>
-    <div className="evidence-meta"><span className="muted">Pinned commit <code>{evidence.commit_sha}</code></span>
+    <div className="evidence-meta"><span className="muted">{evidence.source_digest ? 'Uploaded source SHA-256' : 'Pinned commit'} <code>{evidence.source_digest ?? evidence.commit_sha}</code></span>
       <div className="row"><GitHubLink identity={evidence} path={path} start={start} end={end} url={url} />
       {numbered.length > 0 && <button className="quiet" type="button" onClick={async () => {
         try { await navigator.clipboard.writeText(text ?? numbered.map((line) => line.text).join('\n')); setCopy('Copied') }

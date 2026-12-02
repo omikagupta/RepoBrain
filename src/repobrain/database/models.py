@@ -146,7 +146,9 @@ class RepositorySnapshot(Base):
             "repository_id", "commit_sha", name="uq_snapshots_repository_commit"
         ),
         CheckConstraint(
-            "commit_sha ~ '^[0-9a-f]{40}$'", name="ck_snapshots_commit_sha"
+            "(upload_workspace_id IS NULL AND commit_sha ~ '^[0-9a-f]{40}$') OR "
+            "(upload_workspace_id IS NOT NULL AND commit_sha ~ '^[0-9a-f]{64}$')",
+            name="ck_snapshots_commit_sha",
         ),
     )
 
@@ -154,7 +156,11 @@ class RepositorySnapshot(Base):
     repository_id: Mapped[UUID] = mapped_column(
         ForeignKey("repositories.id", ondelete="CASCADE")
     )
-    commit_sha: Mapped[str] = mapped_column(String(40))
+    commit_sha: Mapped[str] = mapped_column(String(64))
+    upload_workspace_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), index=True
+    )
+    upload_skipped_entries: Mapped[int | None]
     ingestion_state: Mapped[IngestionState] = mapped_column(
         Enum(
             IngestionState,

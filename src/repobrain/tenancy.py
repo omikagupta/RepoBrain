@@ -181,8 +181,14 @@ async def protect(
             .where(Workspace.owner_id == subject, SaaSUser.deleted_at.is_(None))
         )
         if snapshot_id is not None:
-            access = access.join(WorkspaceSnapshot).where(
-                WorkspaceSnapshot.snapshot_id == snapshot_id
+            access = (
+                access.join(WorkspaceSnapshot)
+                .where(WorkspaceSnapshot.snapshot_id == snapshot_id)
+                .join(
+                    RepositorySnapshot,
+                    RepositorySnapshot.id == WorkspaceSnapshot.snapshot_id,
+                )
+                .where(RepositorySnapshot.upload_workspace_id.is_(None))
             )
         workspace = (await session.execute(access)).one_or_none()
     if workspace is None:
@@ -254,7 +260,10 @@ async def workspace_status(request: Request, subject: Subject) -> WorkspaceView:
                 WorkspaceSnapshot,
                 WorkspaceSnapshot.snapshot_id == RepositorySnapshot.id,
             )
-            .where(WorkspaceSnapshot.workspace_id == workspace)
+            .where(
+                WorkspaceSnapshot.workspace_id == workspace,
+                RepositorySnapshot.upload_workspace_id.is_(None),
+            )
             .order_by(Repository.owner, Repository.name, RepositorySnapshot.id)
             .limit(100)
         )

@@ -7,6 +7,7 @@ services:
       test-db:
         condition: service_healthy
     environment:
+      REPOBRAIN_ZIP_IMPORT_ENABLED: "true"
       REPOBRAIN_DATABASE_URL: postgresql+asyncpg://repobrain_test:repobrain-test-only@test-db:5432/repobrain_test
       REPOBRAIN_FRONTEND_SMOKE: "1"
     command: ["python", "tests/frontend_smoke.py"]

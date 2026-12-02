@@ -46,6 +46,7 @@ class Identity(BaseModel):
     snapshot_id: UUID
     repository: str
     commit_sha: str
+    source_digest: str | None = None
 
 
 class Summary(Identity):
@@ -144,6 +145,7 @@ async def load_snapshot(session: AsyncSession, snapshot_id: UUID) -> Snapshot:
                 Repository.owner,
                 Repository.name,
                 RepositorySnapshot.commit_sha,
+                RepositorySnapshot.upload_workspace_id,
                 RepositorySnapshot.ingestion_state,
                 GraphAnalysis.analyzed_files,
                 GraphAnalysis.node_count,
@@ -160,9 +162,14 @@ async def load_snapshot(session: AsyncSession, snapshot_id: UUID) -> Snapshot:
     ).one_or_none()
     if row is None:
         raise ExplorationError(404, "snapshot_not_found", "Snapshot not found")
-    owner, name, sha, state, files, nodes, edges, diagnostics = row
+    owner, name, sha, upload_workspace, state, files, nodes, edges, diagnostics = row
     return Snapshot(
-        Identity(snapshot_id=snapshot_id, repository=f"{owner}/{name}", commit_sha=sha),
+        Identity(
+            snapshot_id=snapshot_id,
+            repository="Uploaded ZIP" if upload_workspace else f"{owner}/{name}",
+            commit_sha="" if upload_workspace else sha,
+            source_digest=sha if upload_workspace else None,
+        ),
         state,
         None if files is None else (files, nodes, edges, diagnostics),
     )
@@ -406,6 +413,8 @@ def slice_source(content: str, start: int, end: int) -> list[SourceLine]:
 def source_permalink(
     identity: Identity, path: str, actual_start: int | None, actual_end: int | None
 ) -> str:
+    if identity.source_digest is not None:
+        return ""
     try:
         name = canonical_repository(identity.repository)
     except ValueError:

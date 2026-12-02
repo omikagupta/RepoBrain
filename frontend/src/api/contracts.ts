@@ -7,10 +7,12 @@ export interface Identity {
   snapshot_id: string
   repository: string
   commit_sha: string
+  source_digest?: string | null
 }
 export interface Snapshot extends Identity {
   state: 'pending' | 'running' | 'completed' | 'failed'
   file_count: number
+  skipped_entries?: number | null
   error: { code: string; message: string } | null
 }
 export interface Readiness extends Identity {

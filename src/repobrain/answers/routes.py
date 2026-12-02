@@ -91,6 +91,12 @@ async def answer_question(
             results = await graph_search(
                 session, snapshot_id, question, MAX_CANDIDATES, embedding
             )
+    if results.source_digest is not None:
+        raise ExplorationError(
+            403,
+            "private_generation_disabled",
+            "AI generation is unavailable for uploaded source",
+        )
     identity = Identity(
         snapshot_id=results.snapshot_id,
         repository=results.repository,

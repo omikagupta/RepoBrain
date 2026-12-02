@@ -7,6 +7,7 @@ services:
       REPOBRAIN_GENERATION_ENDPOINT: !reset null
       REPOBRAIN_GENERATION_MODEL: !reset null
       REPOBRAIN_GENERATION_API_KEY: !reset null
+      REPOBRAIN_ZIP_IMPORT_ENABLED: "false"
     read_only: true
     tmpfs:
       - /tmp:size=128m
