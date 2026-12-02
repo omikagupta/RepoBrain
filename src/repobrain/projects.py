@@ -93,6 +93,8 @@ async def project_owner(
     request: Request,
     credentials: Annotated[HTTPAuthorizationCredentials | None, Security(bearer)],
 ) -> UUID:
+    if request.headers.get("x-repobrain-demo") == "1":
+        raise hidden()
     if request.app.state.tokens is not None:
         return await authenticated(request, credentials)
     return LOCAL_OWNER

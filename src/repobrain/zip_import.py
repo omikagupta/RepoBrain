@@ -24,11 +24,34 @@ class Upload:
     skipped: int
 
 
+def read_member(data: bytes, archive: zipfile.ZipFile, item: zipfile.ZipInfo) -> bytes:
+    # ZipExtFile validates the member name and overlap, but can truncate
+    # inflated data to the advertised uncompressed size before checking CRC.
+    with archive.open(item):
+        offset = item.header_offset
+        name_length, extra_length = struct.unpack_from("<HH", data, offset + 26)
+        start = offset + 30 + name_length + extra_length
+        compressed = memoryview(data)[start : start + item.compress_size]
+        if len(compressed) != item.compress_size:
+            raise ArchiveError("ZIP member is truncated")
+        if item.compress_type == zipfile.ZIP_STORED:
+            raw = bytes(compressed)
+        else:
+            decoder = zlib.decompressobj(-zlib.MAX_WBITS)
+            raw = decoder.decompress(compressed, item.file_size + 1)
+            if not decoder.eof or decoder.unused_data:
+                raise ArchiveError("ZIP member has inconsistent compressed data")
+        if len(raw) != item.file_size or zlib.crc32(raw) != item.CRC:
+            raise ArchiveError("ZIP member has inconsistent size or checksum")
+        return raw
+
+
 def inspect_zip(data: bytes, settings: Settings) -> Upload:
     if len(data) > settings.zip_upload_bytes:
         raise ArchiveError("ZIP upload exceeds the configured size limit")
     files: list[PythonFile] = []
     seen: set[str] = set()
+    prefixes: dict[str, str] = {}
     expanded = 0
     digest = sha256()
     try:
@@ -54,11 +77,17 @@ def inspect_zip(data: bytes, settings: Settings) -> Upload:
                 if key in seen:
                     raise ArchiveError("ZIP contains duplicate paths")
                 seen.add(key)
+                for index in range(1, len(parts) + 1):
+                    prefix = "/".join(parts[:index])
+                    canonical = unicodedata.normalize("NFC", prefix).casefold()
+                    if prefixes.setdefault(canonical, prefix) != prefix:
+                        raise ArchiveError("ZIP contains inconsistent path spellings")
                 mode = stat.S_IFMT(item.external_attr >> 16)
                 if (
                     item.flag_bits & (1 | 64)
                     or mode not in (0, stat.S_IFREG, stat.S_IFDIR)
                     or (mode == stat.S_IFDIR and not item.is_dir())
+                    or (mode == stat.S_IFREG and item.is_dir())
                     or (item.is_dir() and item.file_size)
                     or item.compress_type
                     not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED)
@@ -86,8 +115,7 @@ def inspect_zip(data: bytes, settings: Settings) -> Upload:
                     continue
                 if len(files) >= settings.ingestion_max_files:
                     raise ArchiveError("ZIP has too many Python source files")
-                with archive.open(item) as stream:
-                    raw = stream.read(settings.ingestion_max_file_bytes + 1)
+                raw = read_member(data, archive, item)
                 expanded += len(raw)
                 if (
                     len(raw) != item.file_size

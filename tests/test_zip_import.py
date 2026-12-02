@@ -1,6 +1,7 @@
 import asyncio
 import io
 import stat
+import struct
 import zipfile
 from collections.abc import AsyncIterator
 from uuid import UUID, uuid4
@@ -78,6 +79,31 @@ def test_reject_duplicate_or_link(symlink: bool) -> None:
         inspect_zip(stream.getvalue(), Settings())
 
 
+@pytest.mark.parametrize(
+    "paths",
+    [
+        ("Café/a.py", "Cafe\u0301/b.py"),
+        ("Src/a.py", "src/b.py"),
+        ("src", "src/main.py"),
+    ],
+)
+def test_reject_ambiguous_directory_spellings(paths: tuple[str, str]) -> None:
+    stream = io.BytesIO()
+    with zipfile.ZipFile(stream, "w") as writer:
+        for path in paths:
+            writer.writestr(path, "pass")
+    with pytest.raises(ArchiveError):
+        inspect_zip(stream.getvalue(), Settings())
+
+
+def test_reject_inconsistent_member_size() -> None:
+    data = bytearray(archive("main.py", "pass\n"))
+    central = data.index(b"PK\x01\x02")
+    struct.pack_into("<I", data, central + 24, 1)
+    with pytest.raises(ArchiveError, match="inconsistent compressed data"):
+        inspect_zip(bytes(data), Settings())
+
+
 @pytest.mark.postgres
 @pytest.mark.asyncio
 async def test_upload_graph_search_and_deletion(migrated_database: Settings) -> None:
@@ -124,6 +150,9 @@ async def test_upload_graph_search_and_deletion(migrated_database: Settings) -> 
             assert source.json()["permalink"] == ""
             assert (
                 await client.get(scope + "/graph", headers={"X-RepoBrain-Demo": "1"})
+            ).status_code == 404
+            assert (
+                await client.get(path, headers={"X-RepoBrain-Demo": "1"})
             ).status_code == 404
             async with asyncio.timeout(5):
                 while (deleted := await client.delete(path)).status_code == 409:
