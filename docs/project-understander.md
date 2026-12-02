@@ -17,3 +17,30 @@ entry filenames and import ordering are reading cues. The service does
 not determine the deployed entry point, runtime execution order, installed
 dependency versions, or project-wide purpose. Module descriptions are
 source excerpts and can be inaccurate. There are no schema changes.
+
+## Optional AI explanation
+
+For a local public GitHub snapshot with a prepared graph and lexical index,
+select **Generate AI Explanation**. Configure a generation provider using
+the existing grounded-answer settings. The static analysis stays available
+if generation is unconfigured or fails. Uploaded ZIP snapshots, hosted
+mode, and read-only demos cannot use this action.
+
+`POST /api/v1/snapshots/{snapshot_id}/understanding/explanation` uses a fixed
+question about purpose, architecture, responsibilities, interactions, entry
+points, inferred flow and reading order. It selects up to 16 canonical
+lexical-index chunks, one per file, prioritizing module descriptions,
+conventional entry filenames and resolved import sites before sampled
+paths. The existing answer context and provider limits still apply,
+including 12 chunks, 32 KiB of serialized evidence, the configured
+generation timeout and at most 1,500 output tokens.
+
+The configured provider receives excerpts of public source as untrusted
+data, without tools. The server validates citation IDs against the exact
+material sent to the provider. Observations and inferences are labeled,
+and unknowns appear as limitations. Structural citation validation cannot
+establish that an explanation is factually correct or that its proposed
+execution flow occurs at runtime.
+
+Phase 3A merged in PR #19 with passing CI. No independent review approval
+is recorded for that PR.

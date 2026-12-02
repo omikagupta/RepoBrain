@@ -25,6 +25,7 @@ from repobrain.answers.provider import (
     GenerationInput,
     invalid_output,
 )
+from repobrain.answers.understanding import QUESTION, explanation_evidence
 from repobrain.graph.exploration import ExplorationError, Identity
 from repobrain.graph.routes import Db
 from repobrain.ingestion.routes import ErrorEnvelope
@@ -67,6 +68,8 @@ async def answer_question(
     payload: AnswerRequest,
     embedding: EmbeddingProvider | None,
     generation: Generation,
+    *,
+    project_explanation: bool = False,
 ) -> AnswerResponse:
     started = perf_counter()
     mode, question = payload.retrieval_mode, payload.question
@@ -76,7 +79,11 @@ async def answer_question(
         await session.execute(
             text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
         )
-        results = await lexical_search(session, snapshot_id, question, MAX_CANDIDATES)
+        results = (
+            await explanation_evidence(session, snapshot_id)
+            if project_explanation
+            else await lexical_search(session, snapshot_id, question, MAX_CANDIDATES)
+        )
     else:
         assert embedding is not None
         if mode == "vector":
@@ -171,3 +178,24 @@ async def answer_question(
     )
     generation.check_public_response(response.model_dump(mode="json"))
     return response
+
+
+@router.post("/understanding/explanation", summary="Explain a prepared public project")
+async def explain_project(
+    snapshot_id: UUID, session: Db, request: Request
+) -> AnswerResponse:
+    if (
+        request.app.state.tokens is not None
+        or request.headers.get("x-repobrain-demo") == "1"
+    ):
+        raise ExplorationError(
+            503, "generation_unavailable", "AI explanations are disabled in hosted mode"
+        )
+    return await answer_question(
+        session,
+        snapshot_id,
+        AnswerRequest(question=QUESTION, retrieval_mode="lexical"),
+        None,
+        request.app.state.generation,
+        project_explanation=True,
+    )

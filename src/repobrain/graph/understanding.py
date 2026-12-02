@@ -87,7 +87,9 @@ def observe(
     return list(imports.values()), descriptions
 
 
-async def understand(session: AsyncSession, snapshot_id: UUID) -> Understanding:
+async def understand(
+    session: AsyncSession, snapshot_id: UUID, *, release_transaction: bool = True
+) -> Understanding:
     snapshot = await load_snapshot(session, snapshot_id)
     _, node_count, edge_count, diagnostics = require_graph(snapshot)
     metadata = select(SourceFile.path).where(SourceFile.snapshot_id == snapshot_id)
@@ -154,7 +156,8 @@ async def understand(session: AsyncSession, snapshot_id: UUID) -> Understanding:
         .tuples()
         .all()
     )
-    await session.rollback()
+    if release_transaction:
+        await session.rollback()
     imports, descriptions = await run_in_threadpool(
         observe, [(path, source) for path, source in selected]
     )
