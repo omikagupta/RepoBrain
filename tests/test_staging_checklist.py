@@ -61,6 +61,7 @@ async def test_two_user_hosted_staging(migrated_database: Settings) -> None:
         search = scope + "/search/lexical"
         paths: list[tuple[str, dict[str, str]]] = [
             (scope + "/graph", {}),
+            (scope + "/understanding", {}),
             (scope + "/nodes", {}),
             (source, {"path": str(github.entries[0]["path"])}),
             (search, {"q": "return"}),

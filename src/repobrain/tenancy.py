@@ -201,7 +201,9 @@ async def protect(
             await charge(
                 session, subject, "lexical", 3600, settings.hosted_hourly_searches
             )
-    if path.endswith(("/graph", "/nodes", "/edges", "/neighborhood", "/source")):
+    if path.endswith(
+        ("/graph", "/nodes", "/edges", "/neighborhood", "/source", "/understanding")
+    ):
         async with sessions_for(request).begin() as session:
             await charge(
                 session, subject, "graph", 3600, settings.hosted_hourly_graph_reads
