@@ -34,6 +34,11 @@ class Settings(BaseSettings):
     hosted_public_per_minute: int = Field(default=180, ge=1, le=1000)
     hosted_inflight_requests: int = Field(default=8, ge=2, le=16)
     hosted_prepare_indexes: bool = False
+    zip_import_enabled: bool = False
+    zip_upload_bytes: int = Field(default=4 * 1024**2, ge=1024, le=8 * 1024**2)
+    zip_expanded_bytes: int = Field(default=16 * 1024**2, ge=1024, le=32 * 1024**2)
+    zip_max_entries: int = Field(default=500, ge=1, le=1000)
+    zip_snapshot_limit: int = Field(default=10, ge=1, le=20)
     hosted_cache_snapshots: int = Field(default=40, ge=1, le=200)
     hosted_cache_bytes: int = Field(default=128 * 1024**2, ge=1, le=256 * 1024**2)
     hosted_cache_retention_hours: int = Field(default=168, ge=1, le=720)

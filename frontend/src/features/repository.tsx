@@ -24,7 +24,7 @@ export function savedSnapshots(): Saved[] {
   } catch { return [] }
 }
 export function remember(snapshot: Snapshot) {
-  if (hosted) return
+  if (hosted || snapshot.source_digest) return
   try {
     const { snapshot_id, repository, commit_sha } = snapshot
     const list = savedSnapshots().filter((item) => item.snapshot_id !== snapshot_id)
@@ -150,12 +150,15 @@ export function Overview({ snapshot }: { snapshot: Snapshot }) {
         {graph.data && <div className="pad sub-divider"><p>{graph.data.diagnostic_count} graph diagnostics</p><div className="pills">{graph.data.supported_relationships.map((item) => <code key={item}>{item}</code>)}</div></div>}
       </section>
       <section className="panel"><div className="panel-title"><GitBranch size={17} /><h2>Snapshot identity</h2></div>
-        <dl className="identity pad"><dt>GitHub commit</dt><dd><a className="commit-link" href={'https://github.com/' + snapshot.repository.split('/').map(encodeURIComponent).join('/') + '/commit/' + encodeURIComponent(snapshot.commit_sha)} target="_blank" rel="noopener noreferrer"><code>{snapshot.commit_sha}</code></a></dd><dt>Snapshot UUID</dt><dd><code>{id}</code></dd></dl>
+        <dl className="identity pad">{snapshot.source_digest
+          ? <><dt>Private upload SHA-256</dt><dd><code>{snapshot.source_digest}</code></dd><dt>Excluded entries</dt><dd>{snapshot.skipped_entries ?? 0} · UTF-8 Python source only</dd></>
+          : <><dt>GitHub commit</dt><dd><a className="commit-link" href={'https://github.com/' + snapshot.repository.split('/').map(encodeURIComponent).join('/') + '/commit/' + encodeURIComponent(snapshot.commit_sha)} target="_blank" rel="noopener noreferrer"><code>{snapshot.commit_sha}</code></a></dd></>}
+          <dt>Snapshot UUID</dt><dd><code>{id}</code></dd></dl>
         <div className="list shortcuts">
           <Link to={'/snapshots/' + id + '/search'}><Search size={17} />Search source<ArrowRight size={15} /></Link>
           <Link to={'/snapshots/' + id + '/graph'}><Network size={17} />Explore dependencies<ArrowRight size={15} /></Link>
           <Link to={'/snapshots/' + id + '/source'}><FileCode2 size={17} />Browse source<ArrowRight size={15} /></Link>
-          {!demo.readOnly && <Link to={'/snapshots/' + id + '/answers'}><Sparkles size={17} />Ask a question<ArrowRight size={15} /></Link>}
+          {!demo.readOnly && !snapshot.source_digest && <Link to={'/snapshots/' + id + '/answers'}><Sparkles size={17} />Ask a question<ArrowRight size={15} /></Link>}
         </div>
       </section>
     </div>

@@ -64,7 +64,10 @@ def workspace_repositories(workspace_id: UUID) -> Select[tuple[str, str]]:
         select(Repository.owner, Repository.name)
         .join(RepositorySnapshot, RepositorySnapshot.repository_id == Repository.id)
         .join(WorkspaceSnapshot, WorkspaceSnapshot.snapshot_id == RepositorySnapshot.id)
-        .where(WorkspaceSnapshot.workspace_id == workspace_id)
+        .where(
+            WorkspaceSnapshot.workspace_id == workspace_id,
+            RepositorySnapshot.upload_workspace_id.is_(None),
+        )
         .distinct()
     )
 

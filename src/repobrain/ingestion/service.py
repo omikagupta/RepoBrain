@@ -36,6 +36,8 @@ class SnapshotStatus(BaseModel):
     snapshot_id: UUID
     repository: str
     commit_sha: str
+    source_digest: str | None = None
+    skipped_entries: int | None = None
     state: IngestionState
     file_count: int
     error: Failure | None = None
@@ -107,8 +109,14 @@ class IngestionService:
                 )
             return SnapshotStatus(
                 snapshot_id=snapshot.id,
-                repository=f"{repository.owner}/{repository.name}",
-                commit_sha=snapshot.commit_sha,
+                repository="Uploaded ZIP"
+                if snapshot.upload_workspace_id
+                else f"{repository.owner}/{repository.name}",
+                commit_sha="" if snapshot.upload_workspace_id else snapshot.commit_sha,
+                source_digest=snapshot.commit_sha
+                if snapshot.upload_workspace_id
+                else None,
+                skipped_entries=snapshot.upload_skipped_entries,
                 state=state,
                 file_count=count,
                 error=Failure(

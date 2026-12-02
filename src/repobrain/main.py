@@ -3,6 +3,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from http import HTTPStatus
 from typing import Literal
+from uuid import UUID
 
 import httpx
 from fastapi import Depends, FastAPI, Request
@@ -22,7 +23,7 @@ from repobrain.answers.provider import (
 )
 from repobrain.answers.routes import router as answers_router
 from repobrain.database.connection import create_database_engine, create_session_factory
-from repobrain.database.models import Base
+from repobrain.database.models import Base, RepositorySnapshot
 from repobrain.graph.exploration import ExplorationError
 from repobrain.graph.routes import router as graph_router
 from repobrain.hosted_bounds import HostedBounds
@@ -37,12 +38,28 @@ from repobrain.search.embedding import EmbeddingProvider, LocalOnnxProvider
 from repobrain.search.readiness import router as readiness_router
 from repobrain.search.routes import router as search_router
 from repobrain.settings import Settings
-from repobrain.tenancy import Tokens, protect
+from repobrain.tenancy import Tokens, hidden, protect, sessions_for
 from repobrain.tenancy import router as workspace_router
 
 
 class HealthResponse(BaseModel):
     status: Literal["healthy"] = "healthy"
+
+
+async def protect_private_demo(request: Request) -> None:
+    if request.headers.get("x-repobrain-demo") != "1":
+        return
+    raw = request.path_params.get("snapshot_id")
+    if raw is None:
+        return
+    try:
+        snapshot_id = UUID(raw)
+    except ValueError:
+        return
+    async with sessions_for(request)() as session:
+        snapshot = await session.get(RepositorySnapshot, snapshot_id)
+        if snapshot is not None and snapshot.upload_workspace_id is not None:
+            raise hidden()
 
 
 async def verify_database(
@@ -60,7 +77,7 @@ async def verify_database(
                     "AND to_regtype('vector') IS NOT NULL"
                 )
             )
-            if versions == ["0008_project_lifecycle"] and vector:
+            if versions == ["0009_private_uploads"] and vector:
                 if not check_browser_roles or not await session.scalar(
                     text(
                         """
@@ -168,6 +185,7 @@ def create_app(
     hosted = settings.deployment_mode == "hosted"
     app = FastAPI(title="RepoBrain", lifespan=lifespan)
     app.state.settings = settings
+    app.state.zip_active = False
     app.state.tokens = (
         Tokens(settings.auth_issuer, settings.auth_audience, auth_transport)
         if hosted and settings.auth_issuer is not None
@@ -204,7 +222,9 @@ def create_app(
         readiness_router,
         answers_router,
     ):
-        app.include_router(router, dependencies=[Depends(protect)] if hosted else None)
+        app.include_router(
+            router, dependencies=[Depends(protect if hosted else protect_private_demo)]
+        )
     if hosted:
         app.include_router(workspace_router)
     app.include_router(projects_router)

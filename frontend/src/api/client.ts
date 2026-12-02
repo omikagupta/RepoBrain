@@ -93,6 +93,7 @@ const withQuery = (path: string, entries: [string, string | number | null | unde
 }
 
 export const api = {
+  uploadPolicy: (signal?: AbortSignal) => request<{ enabled: boolean; max_bytes: number }>('/projects/upload-policy', signal),
   projects: (q: string, signal?: AbortSignal) => request<ProjectRecord[]>(withQuery('/projects', [['q', q]]), signal),
   createProject: (repository: string, ref: string) => request<ProjectRecord>('/projects', undefined, { repository, ref }),
   renameProject: (id: string, name: string) => request<ProjectRecord>('/projects/' + encodeURIComponent(id) + '/rename', undefined, { name }),
@@ -139,6 +140,32 @@ export interface ProjectRecord {
   ref: string
   snapshot_id: string | null
   commit_sha: string | null
+  source_digest?: string | null
   state: 'queued' | 'ingesting' | 'analyzing' | 'indexing' | 'completed' | 'failed' | 'cancelled'
   error: string | null
+}
+
+export function uploadProject(file: File, name: string, signal: AbortSignal, progress: (sent: number) => void): Promise<ProjectRecord> {
+  return new Promise((resolve, reject) => {
+    if (publicDemo || signal.aborted) { reject(new Error('Upload unavailable.')); return }
+    const xhr = new XMLHttpRequest()
+    xhr.open('POST', base + '/api/v1/projects/upload?' + new URLSearchParams({ name }))
+    xhr.setRequestHeader('Content-Type', 'application/zip')
+    xhr.responseType = 'json'
+    xhr.timeout = 60_000
+    const cancel = () => xhr.abort()
+    signal.addEventListener('abort', cancel, { once: true })
+    xhr.onloadend = () => signal.removeEventListener('abort', cancel)
+    xhr.upload.onprogress = (event) => progress(event.loaded)
+    xhr.onload = () => {
+      if (xhr.status === 202) resolve(xhr.response as ProjectRecord)
+      else {
+        const { code, message, id } = errorFields(xhr.response)
+        reject(new ApiError(xhr.status, code ?? 'upload_failed', id ?? null, message ?? 'ZIP upload failed.'))
+      }
+    }
+    xhr.onerror = xhr.ontimeout = () => reject(new Error('ZIP upload did not finish. Check Projects before retrying.'))
+    xhr.onabort = () => reject(new Error('Upload cancelled. Check Projects before retrying.'))
+    xhr.send(file)
+  })
 }

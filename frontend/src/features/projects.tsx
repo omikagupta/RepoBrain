@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { api, type ProjectRecord } from '../api/client'
+import { api, uploadProject, type ProjectRecord } from '../api/client'
 import { validRepository } from '../api/validation'
 import { Busy, Empty, ErrorNotice, Heading } from '../ui'
 import { hosted } from './auth'
@@ -21,6 +21,14 @@ export function ProjectsPage() {
   const [filter, setFilter] = useState('')
   const [filterInput, setFilterInput] = useState('')
   const [validation, setValidation] = useState('')
+  const [file, setFile] = useState<File>()
+  const [name, setName] = useState('')
+  const [sent, setSent] = useState(0)
+  const controller = useRef<AbortController | null>(null)
+  const policy = useQuery({
+    queryKey: ['zip-policy'], queryFn: ({ signal }) => api.uploadPolicy(signal),
+    enabled: !demo.readOnly && !hosted,
+  })
   const projects = useQuery({
     queryKey: ['projects', filter], queryFn: ({ signal }) => api.projects(filter, signal),
     enabled: !demo.readOnly,
@@ -59,6 +67,42 @@ export function ProjectsPage() {
       {validation && <p role="alert">{validation}</p>}
       <button className="primary self-start" disabled={action.isPending}>Create project</button>
     </form>
+    {policy.data?.enabled && <form className="panel pad stack" onSubmit={(event) => {
+      event.preventDefault()
+      if (!file || action.isPending || controller.current || !name.trim()) return
+      const maxBytes = policy.data?.max_bytes ?? 0
+      const operation = new AbortController()
+      controller.current = operation
+      setSent(0)
+      action.mutate(async () => {
+        try {
+          if (!file.name.toLowerCase().endsWith('.zip') || file.size > maxBytes) {
+            throw new Error('Choose a ZIP file within the displayed upload limit.')
+          }
+          await uploadProject(file, name.trim(), operation.signal, setSent)
+          setFile(undefined)
+          setName('')
+          setFilter('')
+          setFilterInput('')
+        } finally {
+          controller.current = null
+          void cache.invalidateQueries({ queryKey: ['projects'] })
+        }
+      })
+    }}>
+      <h2>Upload a private ZIP</h2>
+      <p>UTF-8 Python source only. Upload limit {policy.data.max_bytes.toLocaleString()} bytes. Uploaded code is analyzed locally and AI answers are disabled.</p>
+      <label className="field">Project name<input required value={name} maxLength={140} onChange={(event) => setName(event.target.value)} /></label>
+      <label className="field" onDragOver={(event) => event.preventDefault()} onDrop={(event) => {
+        event.preventDefault()
+        if (!action.isPending) setFile(event.dataTransfer.files[0])
+      }}>Drop a ZIP here or select a file<input key={file ? 'chosen' : 'empty'} type="file" accept=".zip,application/zip" disabled={action.isPending} onChange={(event) => setFile(event.target.files?.[0])} /></label>
+      {file && <p>{file.name}</p>}
+      <div className="row"><button className="primary" disabled={!file || action.isPending}>Upload ZIP</button>
+        {controller.current && <button type="button" onClick={() => controller.current?.abort()}>Cancel upload</button>}
+      </div>
+      {controller.current && file && <p aria-live="polite">{sent >= file.size ? 'Validating archive…' : `Uploaded ${sent.toLocaleString()} of ${file.size.toLocaleString()} bytes`}</p>}
+    </form>}
     <form className="form-row" onSubmit={(event) => { event.preventDefault(); setFilter(filterInput.trim()) }}>
       <label className="field">Find projects<input value={filterInput} maxLength={140} onChange={(event) => setFilterInput(event.target.value)} /></label>
       <button>Search projects</button>
@@ -69,7 +113,7 @@ export function ProjectsPage() {
     {projects.data?.length === 0 && <Empty>{filter ? 'No projects matched your search.' : 'Import a repository to create your first project.'}</Empty>}
     {projects.data?.map((row) => <article key={row.id} className="panel pad stack">
       <h2>{row.name}</h2>
-      <p>{row.repository}{row.commit_sha && <> · <code>{row.commit_sha}</code></>}</p>
+      <p>{row.repository}{(row.source_digest ?? row.commit_sha) && <> · <code>{row.source_digest ?? row.commit_sha}</code></>}</p>
       <p aria-live="polite">{stages[row.state]}{row.error && ' · ' + row.error}</p>
       <div className="row">
         {row.state === 'completed' && row.snapshot_id && <Link className="button" to={'/snapshots/' + row.snapshot_id + '/overview'}>Open workbench</Link>}

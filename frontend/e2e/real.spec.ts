@@ -1,4 +1,27 @@
 import { expect, test } from '@playwright/test'
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+
+test('uploads private Python source and opens its graph and source', async ({ page }) => {
+  await page.goto('/projects')
+  const form = page.locator('form').filter({ has: page.getByRole('heading', { name: 'Upload a private ZIP' }) })
+  await form.getByLabel('Project name').fill('Synthetic ZIP')
+  await form.locator('input[type=file]').setInputFiles({
+    name: 'sample.zip', mimeType: 'application/zip',
+    buffer: readFileSync(fileURLToPath(new URL('./fixtures/sample.zip', import.meta.url))),
+  })
+  await form.getByRole('button', { name: 'Upload ZIP' }).click()
+  const row = page.getByRole('article').filter({ hasText: 'Synthetic ZIP' })
+  await expect(row.getByRole('link', { name: 'Open workbench' })).toBeVisible({ timeout: 20_000 })
+  await capture(page, 'zip-project')
+  await row.getByRole('link', { name: 'Open workbench' }).click()
+  await expect(page.getByText('Private upload SHA-256')).toBeVisible()
+  await page.getByRole('link', { name: 'Source explorer', exact: true }).click()
+  await page.getByRole('button', { name: 'main.py', exact: true }).click()
+  await expect(page.getByRole('region', { name: 'Evidence inspector' })).toContainText('example')
+  await expect(page.getByRole('region', { name: 'Evidence inspector' }).getByRole('link', { name: 'GitHub' })).toHaveCount(0)
+  await capture(page, 'zip-source')
+})
 
 test('imports a fixture repository and reopens the project after refresh', async ({ page }) => {
   await page.goto('/projects')
