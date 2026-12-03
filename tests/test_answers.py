@@ -521,6 +521,22 @@ async def test_all_modes_and_canonical_citations(migrated_database: Settings) ->
                         ["E1"],
                         ["E2"],
                     ]
+            explanation_url = f"/api/v1/snapshots/{snapshot}/understanding/explanation"
+            response = await api.post(explanation_url)
+            assert response.status_code == 200, response.text
+            explanation = AnswerResponse.model_validate(response.json())
+            assert explanation.citation_status == "structurally_valid"
+            assert explanation.citations[0].text == entry
+            assert explanation.citations[0].snapshot_id == snapshot
+            assert explanation.citations[0].permalink.endswith(
+                f"/blob/{SHA}/a.py#L1-L2"
+            )
+            provider.output = json.dumps(
+                {**ANS, "claims": [{**CLAIM, "citations": ["E99"]}]}
+            )
+            response = await api.post(explanation_url)
+            assert response.status_code == 502
+            assert response.json()["error"]["code"] == "invalid_generation_output"
             count = len(provider.calls)
             response = await api.post(
                 f"/api/v1/snapshots/{empty}/answer", json={"question": QUESTION}

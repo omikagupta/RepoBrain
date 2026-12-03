@@ -145,6 +145,8 @@ async def test_upload_graph_search_and_deletion(migrated_database: Settings) -> 
                 json={"question": "example", "retrieval_mode": "lexical"},
             )
             assert answer.status_code == 403
+            explanation = await client.post(scope + "/understanding/explanation")
+            assert explanation.status_code == 403
             source = await client.get(scope + "/source?path=main.py")
             assert source.json()["source_digest"] == row["source_digest"]
             assert source.json()["permalink"] == ""

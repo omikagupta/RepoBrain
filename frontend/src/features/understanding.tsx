@@ -1,9 +1,10 @@
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../api/client'
 import type { EvidenceSpan } from '../api/contracts'
 import { Busy, Empty, ErrorNotice, Heading } from '../ui'
+import { hosted } from './auth'
 
 export function Understander({ id }: { id: string }) {
   const query = useQuery({
@@ -11,9 +12,10 @@ export function Understander({ id }: { id: string }) {
     queryFn: ({ signal }) => api.understanding(id, signal),
   })
   const data = query.data
-  const cite = ({ path, line }: EvidenceSpan) => (
+  const explanation = useMutation({ mutationFn: () => api.explainProject(id) })
+  const cite = ({ path, line }: EvidenceSpan, endLine = line) => (
     <Link className="commit-link" to={'/snapshots/' + id + '/source?' + new URLSearchParams({ path, line: String(line) })}>
-      <code>{path}:{line}</code>
+      <code>{path}:{line}{endLine > line ? '–' + endLine : ''}</code>
     </Link>
   )
   return <div className="page-stack">
@@ -21,6 +23,27 @@ export function Understander({ id }: { id: string }) {
     {query.isPending && <Busy>Reading snapshot evidence</Busy>}
     {query.isError && <ErrorNotice error={query.error} />}
     {data && <>
+      <Section title="AI explanation">
+        {hosted || data.source_digest
+          ? <p>AI explanation is unavailable for hosted or private ZIP snapshots.</p>
+          : <><p>Generation sends selected public source excerpts to the configured provider. Check the linked source before relying on an explanation.</p>
+            <button type="button" className="primary self-start" disabled={explanation.isPending}
+              onClick={() => { if (!explanation.isPending) explanation.mutate() }}>Generate AI Explanation</button></>}
+        {explanation.isPending && <Busy>Generating cited explanation</Busy>}
+        {explanation.isError && <ErrorNotice error={explanation.error} />}
+        {explanation.data && <div className="stack" aria-live="polite">
+          {explanation.data.status === 'insufficient_evidence' && <Empty>Insufficient evidence for an AI explanation.</Empty>}
+          <ol>{explanation.data.claims.map((claim, index) => <li key={index}>
+            <strong>{claim.kind === 'observation' ? 'Observation' : 'Inference'}</strong> · {claim.text}
+            <ul>{claim.citations.map((citationId) => {
+              const citation = explanation.data.citations.find((entry) => entry.citation_id === citationId)
+              return citation && <li key={citationId}>{cite({ path: citation.path, line: citation.start_line }, citation.end_line)}</li>
+            })}</ul>
+          </li>)}</ol>
+          {explanation.data.limitations.length > 0 && <><h3>Unknowns and limitations</h3>
+            <ul>{explanation.data.limitations.map((item, index) => <li key={index}>{item}</li>)}</ul></>}
+        </div>}
+      </Section>
       <Section title="Project purpose">
         <p>Overall purpose is unknown from static analysis. The following module descriptions are quoted from stored source.</p>
         {data.descriptions.length ? <ul>{data.descriptions.map((item) => <li key={item.path}><blockquote>{item.text}</blockquote>{cite(item)}</li>)}</ul>
