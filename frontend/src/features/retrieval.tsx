@@ -2,17 +2,20 @@ import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { hosted } from './auth'
 import { publicDemo } from '../api/pages'
 import type { FormEvent } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { CircleStop, FileCode2, Search, Sparkles } from 'lucide-react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { api } from '../api/client'
+import type { SessionDetail } from '../api/client'
+import { uuidPattern } from '../api/validation'
 import { sourceCitation } from './learningPath'
 import type { Answer, Mode, SearchResponse } from '../api/contracts'
 import { Busy, Empty, ErrorNotice, EvidencePanel, Heading, ModeSelect, Policies, ProvenancePanel, modes } from '../ui'
 
 interface ConversationContext { readonly questions: readonly string[]; readonly reference: string | null }
 type AnswerCitation = Answer['citations'][number]
-interface Submission { text: string; mode: Mode; limit: number; sequence: number; context?: ConversationContext }
+interface TurnOperation { id: string; revision: number; replace: boolean }
+interface Submission { text: string; mode: Mode; limit: number; sequence: number; context?: ConversationContext; operation?: TurnOperation }
 function useSubmission<T>(id: string, name: string, execute: (input: Submission, signal: AbortSignal) => Promise<T>) {
   const instance = useId()
   const [sequence, setSequence] = useState(0)
@@ -26,10 +29,10 @@ function useSubmission<T>(id: string, name: string, execute: (input: Submission,
     retry: false, gcTime: 0, staleTime: Infinity, refetchOnReconnect: false,
   })
   const running = submission !== null && (result.isFetching || result.isPending)
-  function submit(text: string, mode: Mode, limit = 10, context?: ConversationContext) {
+  function submit(text: string, mode: Mode, limit = 10, context?: ConversationContext, operation?: TurnOperation) {
     if (running || !text.trim() || text.includes('\0')) return false
     setSequence(sequence + 1)
-    setSubmission({ text: text.trim(), mode, limit, sequence, context })
+    setSubmission({ text: text.trim(), mode, limit, sequence, context, operation })
     setCancelledSubmission(null)
     return true
   }
@@ -113,32 +116,127 @@ export function AnswerPage({ id }: { id: string }) {
   return <Conversation key={id + '/' + conversation} id={id} clear={() => setConversation(conversation + 1)} />
 }
 
-function Conversation({ id, clear }: { id: string; clear: () => void }) {
+export function SavedAnswers({ id, repository, revision }: { id: string; repository: string; revision: string }) {
+  const [params, setParams] = useSearchParams()
+  const [offset, setOffset] = useState(0)
+  const [title, setTitle] = useState<string | null>(null)
+  const client = useQueryClient()
+  const listKey = ['snapshot', id, 'sessions']
+  const list = useQuery({ queryKey: [...listKey, offset], queryFn: ({ signal }) => api.sessions(id, offset, signal) })
+  const active = params.get('session') ?? list.data?.items[0]?.id ?? ''
+  const listRefresh = () => client.invalidateQueries({ queryKey: listKey })
+  const open = (chat: string) => { setTitle(null); setParams({ session: chat }) }
+  const detailKey = ['snapshot', id, 'session', active]
+  const detail = useQuery({
+    queryKey: detailKey, enabled: uuidPattern.test(active), gcTime: 0,
+    queryFn: ({ signal }) => api.readSession(id, active, signal),
+  })
+  const create = useMutation({
+    mutationFn: () => api.startSession(id),
+    onSuccess: (chat) => { setOffset(0); open(chat.id); void listRefresh() },
+  })
+  const rename = useMutation({
+    mutationFn: ({ chat, name }: { chat: string; name: string }) => api.renameSession(id, chat, name),
+    onSuccess: (chat) => {
+      client.setQueryData<SessionDetail>(['snapshot', id, 'session', chat.id], (old) => old && { ...old, ...chat })
+      setTitle(null)
+      void listRefresh()
+    },
+  })
+  const remove = useMutation({
+    mutationFn: (chat: string) => api.deleteSession(id, chat),
+    onSuccess: async () => { await listRefresh(); setParams({}); setTitle(null) },
+  })
+  const busy = create.isPending || rename.isPending || remove.isPending
+  return <div className="graph-layout">
+    <aside className="panel pad stack" aria-label="Saved conversations">
+      <h2>Conversations</h2>
+      <p><strong>{repository}</strong><br /><code title={revision}>{revision.slice(0, 12)}</code></p>
+      <button type="button" disabled={busy} onClick={() => create.mutate()}>Create conversation</button>
+      {list.isPending && <Busy>Loading conversations</Busy>}
+      {busy && <Busy>Saving conversation changes</Busy>}
+      {[list.error, create.error, rename.error, remove.error].map((error, index) => error && <ErrorNotice key={index} error={error} />)}
+      <ul className="node-list">{list.data?.items.map((chat) => <li key={chat.id}>
+        <button type="button" aria-current={active === chat.id ? 'true' : undefined} aria-pressed={active === chat.id}
+          disabled={busy} onClick={() => open(chat.id)}>
+          <span><strong>{chat.title}</strong><small>{chat.message_count} messages · {new Date(chat.updated_at).toLocaleString()}</small></span>
+        </button>
+      </li>)}</ul>
+      <div className="row">
+        <button type="button" disabled={offset === 0 || list.isFetching} onClick={() => setOffset(Math.max(0, offset - 10))}>Previous</button>
+        <button type="button" disabled={list.data?.next_offset == null || list.isFetching}
+          onClick={() => { if (list.data?.next_offset != null) setOffset(list.data.next_offset) }}>Next</button>
+      </div>
+      {detail.data && <>
+        {title === null ? <button type="button" onClick={() => setTitle(detail.data.title)}>Rename conversation</button> :
+          <form className="stack" onSubmit={(event) => {
+            event.preventDefault()
+            if (title.trim()) rename.mutate({ chat: active, name: title.trim() })
+          }}>
+            <label className="field">Conversation title<input required maxLength={100} value={title} onChange={(event) => setTitle(event.target.value)} /></label>
+            <button disabled={busy || !title.trim()}>Save title</button>
+            <button type="button" onClick={() => setTitle(null)}>Cancel rename</button>
+          </form>}
+        <button type="button" disabled={busy} onClick={() => {
+          if (window.confirm('Permanently delete this saved conversation?')) remove.mutate(active)
+        }}>Delete conversation</button>
+      </>}
+    </aside>
+    {detail.data ? <Conversation key={active} id={id} saved={detail.data} onSaved={listRefresh}
+      clear={() => create.mutate()} /> :
+      detail.isError ? <ErrorNotice error={detail.error} /> :
+      active ? <Busy>Restoring saved messages</Busy> :
+      <div className="stack"><Heading eyebrow="Evidence-grounded generation" title="AI answers">Create a conversation to ask questions about this snapshot.</Heading></div>}
+  </div>
+}
+
+function Conversation({ id, clear, saved, onSaved }: {
+  id: string; clear: () => void; saved?: SessionDetail; onSaved?: () => Promise<unknown>
+}) {
   const [text, setText] = useState('')
   const [mode, setMode] = useState<Mode>('graph-enhanced')
   const [citation, setCitation] = useState<AnswerCitation | null>(null)
   const [reference, setReference] = useState<string | null>(null)
   const [editing, setEditing] = useState(false)
-  const [history, setHistory] = useState<Answer[]>([])
+  const [history, setHistory] = useState(() => saved?.turns.slice(0, -1).map((turn) => turn.answer) ?? [])
+  const [restored] = useState(() => saved?.turns.at(-1))
+  const revision = useRef(saved?.revision ?? 0)
   const transcript = useRef<HTMLDivElement>(null)
   const composer = useRef<HTMLTextAreaElement>(null)
   const nearBottom = useRef(true)
-  const request = useSubmission<Answer>(id, 'answer', (input, signal) => input.context?.questions.length
-    ? api.followUp(id, input.text, input.mode, [...input.context.questions], input.context.reference, signal)
-    : api.answer(id, input.text, input.mode, signal))
-  const answer = request.result.data
-  const latest = request.submission ?? request.cancelledSubmission
+  const request = useSubmission<Answer>(id, 'answer', async (input, signal) => {
+    if (saved && input.operation) {
+      const result = await api.saveTurn(id, saved.id, {
+        snapshot_id: id, question: input.text, retrieval_mode: input.mode,
+        previous_questions: [...(input.context?.questions ?? [])], reference: input.context?.reference ?? null,
+        revision: input.operation.revision, request_id: input.operation.id, replace_latest: input.operation.replace,
+      }, signal)
+      if (!signal.aborted) { revision.current = result.revision; void onSaved?.() }
+      return result.answer
+    }
+    return input.context?.questions.length
+      ? api.followUp(id, input.text, input.mode, [...input.context.questions], input.context.reference, signal)
+      : api.answer(id, input.text, input.mode, signal)
+  })
+  const pending = request.submission ?? request.cancelledSubmission
+  const answer = pending ? request.result.data : restored?.answer
+  const latest: Submission | undefined = pending ?? (restored && {
+    text: restored.request.question, mode: restored.request.retrieval_mode, sequence: 0, limit: 10,
+    context: { questions: restored.request.previous_questions, reference: restored.request.reference },
+  })
+  const operation = (replace: boolean) => saved ? { id: crypto.randomUUID(), revision: revision.current, replace } : undefined
 
   useLayoutEffect(() => {
     const el = transcript.current
     if (el && nearBottom.current) el.scrollTop = el.scrollHeight
-  }, [history, latest, answer, request.running, request.result.isError])
+  }, [history, latest?.text, answer, request.running, request.result.isError])
 
   function send() {
     if (editing && !latest) return
     const previous = !editing && answer ? [...history, answer].slice(-8) : history
     const questions = editing ? latest?.context?.questions ?? [] : previous.slice(-3).map((turn) => turn.question)
-    if (!request.submit(text, mode, undefined, { questions, reference })) return
+    if (!request.submit(text, mode, undefined, { questions, reference },
+      operation(editing && (!!answer || !!latest?.operation?.replace)))) return
     setHistory(previous)
     setReference(null)
     setEditing(false)
@@ -146,7 +244,8 @@ function Conversation({ id, clear }: { id: string; clear: () => void }) {
   }
 
   function repeat() {
-    if (latest) request.submit(latest.text, latest.mode, latest.limit, latest.context)
+    if (latest) request.submit(latest.text, latest.mode, latest.limit, latest.context,
+      answer ? operation(true) : latest.operation)
   }
 
   function inspect(item: AnswerCitation) {
@@ -156,11 +255,11 @@ function Conversation({ id, clear }: { id: string; clear: () => void }) {
 
   return <div className="page-stack">
     <Heading eyebrow="Evidence-grounded generation" title="AI answers">Ask a question about this repository and inspect the source behind each claim.</Heading>
-    <button type="button" className="self-start" onClick={() => {
+    {!saved && <button type="button" className="self-start" onClick={() => {
       if ((latest || history.length || text.trim()) && !window.confirm('Clear this conversation?')) return
       request.cancel()
       clear()
-    }}>New conversation</button>
+    }}>New conversation</button>}
     <div className="answer-layout chat-workspace">
       <div className="stack">
         <div ref={transcript} className="chat-transcript stack" role="region" aria-label="Conversation" tabIndex={0}
@@ -177,7 +276,7 @@ function Conversation({ id, clear }: { id: string; clear: () => void }) {
           </section>}
           {latest && <UserTurn question={latest.text} />}
           {answer && <AssistantTurn answer={answer} citation={citation} onInspect={inspect} latest />}
-          {request.running && <Busy>Generating an answer from pinned source evidence</Busy>}
+          {request.running && <Busy>{saved ? 'Generating and saving answer' : 'Generating an answer from pinned source evidence'}</Busy>}
           {request.cancelled && <Empty>Browser request cancelled. Upstream computation or billing may continue.</Empty>}
           {request.result.isError && <ErrorNotice error={request.result.error} />}
           {latest && !request.running && !editing && <div className="row">

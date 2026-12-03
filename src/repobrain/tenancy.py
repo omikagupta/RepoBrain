@@ -15,6 +15,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from repobrain.database.models import (
+    ChatSession,
     LearningProgress,
     Repository,
     RepositorySnapshot,
@@ -316,6 +317,12 @@ async def remove_repository(
         )
         if not removed:
             raise hidden()
+        await session.execute(
+            delete(ChatSession).where(
+                ChatSession.workspace_id == workspace.id,
+                ChatSession.snapshot_id.in_(removed),
+            )
+        )
         await session.execute(
             delete(LearningProgress).where(
                 LearningProgress.workspace_id == workspace.id,
