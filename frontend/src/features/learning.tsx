@@ -133,7 +133,6 @@ function GeneratedLesson({ id, unit, difficulty }: { id: string; unit: string; d
     {generation.isError && <ErrorNotice error={generation.error} />}
     {result && <p>AI-generated lesson. Citation references are validated against source. Review the source to assess each claim.</p>}
     {result?.status === 'insufficient_evidence' && <Empty>Insufficient evidence for a generated lesson.</Empty>}
-    {result && <p>AI-generated lesson. Citation references are validated against source. Review the source to assess each claim.</p>}
     {result?.status === 'answered' && <div className="stack">
       {result.claims.slice(0, 5).map((claim, index) => <div key={index}>
         <h4>{sections[index]}</h4>
