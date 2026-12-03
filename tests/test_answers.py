@@ -561,6 +561,80 @@ async def test_all_modes_and_canonical_citations(migrated_database: Settings) ->
                 "code"
             ] == "generation_failed"
             provider.fail = False
+            sessions_url = f"/api/v1/snapshots/{snapshot}/sessions"
+            created = await api.post(sessions_url)
+            assert created.status_code == 201
+            chat = sessions_url + "/" + created.json()["id"]
+            first_turn = {**follow_up, "request_id": str(uuid4()), "revision": 0}
+            demo = {"X-RepoBrain-Demo": "1"}
+            calls = len(provider.calls)
+            for blocked in (
+                await api.post(sessions_url, headers=demo),
+                await api.post(chat + "/title", headers=demo, json={"title": "Demo"}),
+                await api.delete(chat, headers=demo),
+                await api.post(chat + "/turns", headers=demo, json=first_turn),
+            ):
+                assert blocked.status_code == 404
+            assert len(provider.calls) == calls
+            assert len((await api.get(sessions_url)).json()["items"]) == 1
+            unchanged = (await api.get(chat)).json()
+            assert unchanged["revision"] == 0
+            assert unchanged["message_count"] == 0
+            assert unchanged["title"] == "New conversation"
+            left, right = await asyncio.gather(
+                api.post(chat + "/turns", json=first_turn),
+                api.post(chat + "/turns", json=first_turn),
+            )
+            assert left.status_code == right.status_code == 200, (left.text, right.text)
+            assert left.json() == right.json()
+            calls = len(provider.calls)
+            assert (
+                await api.post(chat + "/turns", json=first_turn)
+            ).json() == left.json()
+            assert len(provider.calls) == calls
+            assert (
+                await api.post(
+                    chat + "/turns",
+                    json={
+                        **first_turn,
+                        "request_id": str(uuid4()),
+                    },
+                )
+            ).status_code == 409
+            reopened = (await api.get(chat)).json()
+            assert reopened["title"] == follow_up["question"]
+            assert reopened["message_count"] == 2
+            assert (
+                reopened["turns"][0]["answer"]["citations"]
+                == left.json()["answer"]["citations"]
+            )
+            assert (
+                reopened["turns"][0]["request"]["previous_questions"]
+                == follow_up["previous_questions"]
+            )
+            replacement = await api.post(
+                chat + "/turns",
+                json={
+                    **first_turn,
+                    "request_id": str(uuid4()),
+                    "revision": 1,
+                    "replace_latest": True,
+                    "question": "Where is it imported?",
+                },
+            )
+            assert replacement.status_code == 200, replacement.text
+            assert (await api.get(chat)).json()["message_count"] == 2
+            assert (
+                await api.get(chat.replace(str(snapshot), str(empty)))
+            ).status_code == 404
+            assert (
+                await api.post(chat + "/title", json={"title": "Reading imports"})
+            ).status_code == 200
+            assert (await api.get(sessions_url)).json()["items"][0][
+                "title"
+            ] == "Reading imports"
+            assert (await api.delete(chat)).status_code == 204
+            assert (await api.get(chat)).status_code == 404
             response = await api.post(explanation_url)
             assert response.status_code == 200, response.text
             explanation = AnswerResponse.model_validate(response.json())

@@ -152,6 +152,21 @@ async def test_upload_graph_search_and_deletion(migrated_database: Settings) -> 
                 json={"unit": "architecture", "difficulty": "advanced"},
             )
             assert lesson.status_code == 403
+            chat = await client.post(scope + "/sessions")
+            assert chat.status_code == 201
+            response = await client.post(
+                scope + "/sessions/" + chat.json()["id"] + "/turns",
+                json={
+                    "snapshot_id": row["snapshot_id"],
+                    "question": "Explain this",
+                    "retrieval_mode": "lexical",
+                    "previous_questions": [],
+                    "request_id": row["id"],
+                    "revision": 0,
+                },
+            )
+            assert response.status_code == 403
+            assert response.json()["error"]["code"] == "private_generation_disabled"
             conversation = await client.post(
                 scope + "/conversation/answer",
                 json={

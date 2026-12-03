@@ -6,7 +6,7 @@ import { api } from './api/client'
 import { uuidPattern } from './api/validation'
 import type { Snapshot } from './api/contracts'
 import { Overview, RepositoryPage, savedSnapshots, useSnapshot } from './features/repository'
-import { SearchPage, AnswerPage } from './features/retrieval'
+import { SearchPage, SavedAnswers } from './features/retrieval'
 import { Busy, Empty, ErrorNotice, Heading } from './ui'
 import { AuthBoundary, hosted } from './features/auth'
 import { WorkspacePage } from './features/workspace'
@@ -129,7 +129,7 @@ function SnapshotRoute() {
       : page === 'understanding' ? demo.readOnly ? <Empty>Project Understander is unavailable in this demo.</Empty> : <Understander key={snapshotId} id={snapshotId} />
       : page === 'learning' ? demo.readOnly || publicDemo ? <Empty>Learning is unavailable in this demo.</Empty> : <Learning key={snapshotId} id={snapshotId} />
       : page === 'search' ? <SearchPage key={snapshotId} id={snapshotId} /> : page === 'source' ? <SourcePage key={snapshotId} id={snapshotId} /> : page === 'answers'
-        ? hosted || demo.readOnly || record.source_digest ? <Empty>AI answers are unavailable in this workspace.</Empty> : <AnswerPage key={snapshotId} id={snapshotId} />
+        ? hosted || demo.readOnly || record.source_digest ? <Empty>AI answers are unavailable in this workspace.</Empty> : <SavedAnswers key={snapshotId} id={snapshotId} repository={record.repository} revision={record.commit_sha} />
         : <Suspense fallback={<Busy>Loading dependency explorer</Busy>}><GraphPage key={snapshotId} id={snapshotId} /></Suspense>)}
   </Shell>
 }

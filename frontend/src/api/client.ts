@@ -137,6 +137,36 @@ export const api = {
     request<Answer>(scope(id) + '/conversation/answer', signal, {
       snapshot_id: id, question, retrieval_mode: mode, previous_questions: previousQuestions, reference,
     }),
+  sessions: (id: string, offset: number, signal: AbortSignal) => request<SessionPage>(scope(id) + '/sessions?offset=' + offset, signal),
+  startSession: (id: string) => request<SessionCard>(scope(id) + '/sessions', undefined, undefined, 'POST'),
+  readSession: (id: string, chat: string, signal: AbortSignal) => request<SessionDetail>(scope(id) + '/sessions/' + chat, signal),
+  renameSession: (id: string, chat: string, title: string) => request<SessionCard>(scope(id) + '/sessions/' + chat + '/title', undefined, { title }),
+  deleteSession: (id: string, chat: string) => request<void>(scope(id) + '/sessions/' + chat, undefined, undefined, 'DELETE'),
+  saveTurn: (id: string, chat: string, turn: TurnRequest, signal: AbortSignal) =>
+    request<{ revision: number; answer: Answer }>(scope(id) + '/sessions/' + chat + '/turns', signal, turn),
+}
+
+export interface SessionCard {
+  id: string
+  title: string
+  snapshot_id: string
+  message_count: number
+  updated_at: string
+}
+interface SessionPage { items: SessionCard[]; next_offset: number | null }
+export interface TurnRequest {
+  snapshot_id: string
+  question: string
+  retrieval_mode: Mode
+  previous_questions: string[]
+  reference: string | null
+  revision: number
+  request_id: string
+  replace_latest: boolean
+}
+export interface SessionDetail extends SessionCard {
+  revision: number
+  turns: { request: TurnRequest; answer: Answer }[]
 }
 
 export interface Workspace {

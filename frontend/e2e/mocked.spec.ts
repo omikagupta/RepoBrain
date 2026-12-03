@@ -82,7 +82,11 @@ test('cancels answer without duplicate posts and ignores a late response', async
   let finish: () => void = () => {}
   const paused = new Promise<void>((resolve) => { finish = resolve })
   let posts = 0
-  await page.route('**/answer', async (route) => {
+  const chat = { id: second, snapshot_id: id, title: 'Fixture conversation', message_count: 0,
+    updated_at: '2026-01-01T00:00:00Z' }
+  await page.route('**/sessions?offset=0', (route) => route.fulfill({ json: { items: [chat], next_offset: null } }))
+  await page.route('**/sessions/' + second, (route) => route.fulfill({ json: { ...chat, revision: 0, turns: [] } }))
+  await page.route('**/sessions/*/turns', async (route) => {
     posts++
     await paused
     await route.fulfill({ status: 503, json: {

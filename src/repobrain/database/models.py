@@ -89,6 +89,25 @@ class SourceBookmark(Base):
     line: Mapped[int] = mapped_column(primary_key=True)
 
 
+class ChatSession(Base):
+    __tablename__ = "chat_sessions"
+    __table_args__ = (
+        Index("ix_chat_sessions_workspace_snapshot", "workspace_id", "snapshot_id"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    workspace_id: Mapped[UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE")
+    )
+    snapshot_id: Mapped[UUID] = mapped_column(
+        ForeignKey("repository_snapshots.id", ondelete="CASCADE"), index=True
+    )
+    title: Mapped[str | None] = mapped_column(String(100))
+    revision: Mapped[int]
+    turns: Mapped[list[dict[str, object]]] = mapped_column(JSONB)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class UsageWindow(Base):
     __tablename__ = "usage_windows"
 

@@ -210,6 +210,30 @@ async def test_hosted_ownership_and_ingestion_race(
                 await client.post(ingest, json={"repository": repository}, headers=bob)
             ).status_code == 200
             assert (await client.get(progress, headers=bob)).json()["completed"] == []
+            chats = source + "/sessions"
+            created = await client.post(chats, headers=alice)
+            assert created.status_code == 201, created.text
+            chat = chats + "/" + created.json()["id"]
+            turn = {
+                "snapshot_id": str(snapshot),
+                "question": "Explain this",
+                "retrieval_mode": "lexical",
+                "previous_questions": [],
+                "request_id": str(uuid4()),
+                "revision": 0,
+            }
+            response = await client.post(chat + "/turns", headers=alice, json=turn)
+            assert response.status_code == 503
+            assert response.json()["error"]["code"] == "generation_unavailable"
+            for response in (
+                await client.get(chat, headers=bob),
+                await client.delete(chat, headers=bob),
+                await client.post(
+                    chat + "/title", headers=bob, json={"title": "Other"}
+                ),
+            ):
+                assert response.status_code == 404
+            assert (await client.get(chats, headers=bob)).json()["items"] == []
             started.clear()
             proceed.clear()
             async with asyncio.timeout(10):
@@ -226,6 +250,7 @@ async def test_hosted_ownership_and_ingestion_race(
                 assert (await task).status_code == 409
             assert (await client.get(polling, headers=alice)).status_code == 404
             assert (await client.get(polling, headers=bob)).status_code == 200
+            assert (await client.get(chat, headers=alice)).status_code == 404
             assert (await client.delete(workspace, headers=bob)).status_code == 204
             assert (await client.get(polling, headers=bob)).status_code == 404
             assert (
