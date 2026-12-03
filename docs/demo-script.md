@@ -1,24 +1,32 @@
-# RepoBrain demonstration
+# RepoBrain portfolio demonstration
 
-## 0:00–0:35 — Open the pinned workspace
+Allow about 2 minutes 40 seconds. Prepare the stack before recording.
+For a completely offline generation demo, run the disposable Docker and
+browser setup under [Run the RepoBrain workspace](../README.md#run-the-repobrain-workspace).
+The real-backend browser suite imports the public fixture
+`https://github.com/sample/browser-project` through a mocked GitHub
+transport and answers with a deterministic test provider. That repository
+URL is a test fixture and only works in that stack. Label the run
+**Deterministic demonstration** on screen.
 
-Open a prepared public snapshot by UUID. Point out the repository, immutable
-commit, and readiness markers. Show that graph and index preparation are
-explicit CLI tasks.
+- **0:00–0:30 · Import.** Start at the dashboard, open Import repository,
+  and select the prepared project once ready. Point out snapshot SHA and
+  graph and lexical readiness.
+- **0:30–1:00 · Understand and learn.** Open Project Understander, select
+  the architecture lesson, and mark it complete. Explain which findings
+  come from static analysis and which are reading suggestions.
+- **1:00–1:35 · Graph and source.** Open the file’s graph nodes, select
+  `app`, and follow its import edge and pinned evidence to Source Explorer.
+- **1:35–2:15 · AI conversation and library.** Draft a question from the
+  node and show that it stays editable before sending. Ask about
+  `read_file` with lexical retrieval. Open its citation, then navigate
+  to the library and reopen the conversation after refresh. Resume the
+  lesson from the dashboard.
+- **2:15–2:40 · Research.** Open the frozen evaluation report. Across 24
+  cross-file questions, graph expansion raised Recall@10 by 1.39 points
+  versus hybrid, with a paired interval crossing zero and 25.59 ms
+  additional median latency. Labels await independent review.
 
-## 0:35–1:20 — Compare search and explore the graph
-
-Search for a symbol. Compare lexical and graph-enhanced results on the same
-snapshot. Explain that lexical scores and RRF scores use different scales.
-Open an available provenance path, inspect a bounded neighborhood, and show
-the equivalent directed relationships in the text view.
-
-## 1:20–2:20 — Follow evidence to source
-
-Use the disposable browser demonstration with its deterministic provider.
-Open a citation and show exact source lines, snapshot commit, and the
-GitHub permalink. Explain that structural citation checks bind an ID to
-the supplied evidence. Claim correctness still requires semantic review.
-
-Close by showing the evaluation implementation and preliminary dataset
-status. Discuss retrieval comparisons once frozen benchmark runs exist.
+End on the [public educational demo](https://omikagupta.github.io/RepoBrain/).
+Visitors can explore Tomli, search, open source lines, and read the research
+results. Full-stack workflows stay on the local workspace.

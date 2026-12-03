@@ -17,11 +17,12 @@ test('approved source hashes and exported graph agree with the pinned snapshot',
   }
 })
 
-test('search, source and graph work from a project subpath without API requests', async ({ page }) => {
+test('search, source and graph work from a project subpath without API requests', async ({ page, baseURL }) => {
+  const origin = new URL(baseURL ?? 'http://127.0.0.1:4190').origin
   const external: string[] = []
   page.on('request', (request) => {
     const url = new URL(request.url())
-    if (url.hostname !== '127.0.0.1' || url.pathname.includes('/api/')) external.push(url.pathname)
+    if (url.origin !== origin || url.pathname.includes('/api/')) external.push(url.pathname)
   })
   await page.goto('./')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(/Understand code\.\s*Beyond the file\./)
