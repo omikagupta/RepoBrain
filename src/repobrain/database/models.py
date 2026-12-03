@@ -60,6 +60,35 @@ class WorkspaceSnapshot(Base):
     )
 
 
+class LearningProgress(Base):
+    __tablename__ = "learning_progress"
+
+    workspace_id: Mapped[UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), primary_key=True
+    )
+    snapshot_id: Mapped[UUID] = mapped_column(
+        ForeignKey("repository_snapshots.id", ondelete="CASCADE"),
+        primary_key=True,
+        index=True,
+    )
+    completed: Mapped[list[str]] = mapped_column(JSONB)
+    lesson: Mapped[str] = mapped_column(String(16))
+    difficulty: Mapped[str] = mapped_column(String(16))
+
+
+class SourceBookmark(Base):
+    __tablename__ = "source_bookmarks"
+    __table_args__ = (CheckConstraint("line > 0", name="ck_source_bookmark_line"),)
+
+    workspace_id: Mapped[UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), primary_key=True
+    )
+    source_file_id: Mapped[UUID] = mapped_column(
+        ForeignKey("source_files.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+    line: Mapped[int] = mapped_column(primary_key=True)
+
+
 class UsageWindow(Base):
     __tablename__ = "usage_windows"
 

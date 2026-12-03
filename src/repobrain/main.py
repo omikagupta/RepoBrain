@@ -30,6 +30,7 @@ from repobrain.hosted_bounds import HostedBounds
 from repobrain.ingestion.github import IngestionError
 from repobrain.ingestion.routes import router as ingestion_router
 from repobrain.ingestion.service import IngestionService
+from repobrain.learning import router as learning_router
 from repobrain.observability import RequestMiddleware, configure_logging, error_response
 from repobrain.project_worker import ProjectWorker
 from repobrain.projects import router as projects_router
@@ -77,7 +78,7 @@ async def verify_database(
                     "AND to_regtype('vector') IS NOT NULL"
                 )
             )
-            if versions == ["0009_private_uploads"] and vector:
+            if versions == ["0010_learning_progress"] and vector:
                 if not check_browser_roles or not await session.scalar(
                     text(
                         """
@@ -228,6 +229,7 @@ def create_app(
     if hosted:
         app.include_router(workspace_router)
     app.include_router(projects_router)
+    app.include_router(learning_router)
 
     @app.exception_handler(ExplorationError)
     async def handle_exploration_error(

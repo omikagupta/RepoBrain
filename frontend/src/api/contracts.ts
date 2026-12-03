@@ -30,6 +30,18 @@ export interface GraphSummary extends Identity {
 }
 
 export interface EvidenceSpan { path: string; line: number }
+export type LearningUnit = 'overview' | 'architecture' | 'entry' | 'dependencies' | 'files' | 'symbols' | 'flow'
+export type Difficulty = 'beginner' | 'intermediate' | 'advanced'
+export interface LearningState {
+  lesson: LearningUnit
+  difficulty: Difficulty
+  completed: LearningUnit[]
+  bookmarks: EvidenceSpan[]
+}
+export type LearningChange =
+  | { action: 'visit' | 'complete' | 'incomplete'; lesson: LearningUnit; difficulty: Difficulty }
+  | { action: 'reset' }
+  | ({ action: 'bookmark' | 'remove' } & EvidenceSpan)
 export interface Understanding extends Identity {
   files: string[]
   file_count: number

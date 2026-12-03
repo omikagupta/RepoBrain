@@ -44,3 +44,17 @@ execution flow occurs at runtime.
 
 Phase 3A merged in PR #19 with passing CI. No independent review approval
 is recorded for that PR.
+
+## Learning progress
+
+Run `uv run alembic upgrade head` before starting a build that includes
+migration `0010_learning_progress`. Complete lessons in **Learning** and
+save an exact source line in **Source Explorer**. Resume restores the saved
+lesson and difficulty. Reset clears completion and reading position while
+keeping bookmarks. Each workspace can save up to 100 bookmarks per snapshot.
+
+The database stores no generated lesson text. Learning data follows the
+workspace and immutable snapshot. Deleting a private ZIP project cascades
+to its progress and bookmarks. Removing hosted repository access clears
+only that workspace's learning data. Deleting a project record alone can
+retain learning data for a shared snapshot that remains accessible.

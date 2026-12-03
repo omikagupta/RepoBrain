@@ -3,7 +3,7 @@ import type {
   Readiness, Relationship, SearchResponse, Snapshot, SourceWindow,
 } from './contracts'
 import { pages, publicDemo } from './pages'
-import type { Understanding } from './contracts'
+import type { LearningChange, LearningState, Understanding } from './contracts'
 
 const base = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '')
 let accessToken: string | undefined
@@ -96,6 +96,10 @@ const withQuery = (path: string, entries: [string, string | number | null | unde
 export const api = {
   understanding: (id: string, signal?: AbortSignal) => request<Understanding>(scope(id) + '/understanding', signal),
   explainProject: (id: string) => request<Answer>(scope(id) + '/understanding/explanation', undefined, {}),
+  learningState: (id: string, signal?: AbortSignal) =>
+    request<LearningState>(scope(id) + '/learning', signal),
+  changeLearning: (id: string, change: LearningChange) =>
+    request<LearningState>(scope(id) + '/learning', undefined, change),
   generateLesson: (id: string, unit: string, difficulty: string) =>
     request<Answer>(scope(id) + '/learning/generate', undefined, { unit, difficulty }),
   uploadPolicy: (signal?: AbortSignal) => request<{ enabled: boolean; max_bytes: number }>('/projects/upload-policy', signal),
