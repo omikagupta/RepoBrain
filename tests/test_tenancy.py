@@ -171,6 +171,18 @@ async def test_hosted_ownership_and_ingestion_race(
             assert (
                 await client.post(source + "/answer", headers=alice, json=payload)
             ).status_code == 503
+            conversation = source + "/conversation/answer"
+            follow_up = {
+                **payload,
+                "snapshot_id": str(snapshot),
+                "previous_questions": [],
+            }
+            assert (
+                await client.post(conversation, headers=bob, json=follow_up)
+            ).status_code == 404
+            assert (
+                await client.post(conversation, headers=alice, json=follow_up)
+            ).status_code == 503
             assert (
                 await client.get(source + "/readiness", headers=alice)
             ).status_code == 200
