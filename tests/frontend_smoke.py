@@ -31,6 +31,16 @@ class BrowserProvider:
         citation = next(
             item["citation_id"] for item in evidence if item["path"] == "app.py"
         )
+        texts = ["The entry module imports read_file from reader."]
+        if request.lesson:
+            texts *= 5
+            texts += [
+                "Which module supplies read_file?",
+                "Where is read_file imported?",
+                "Which file would you read next?",
+                "What does app import? || It imports read_file.",
+                "Which module provides the function? || The reader module.",
+            ]
         return Generated(
             json.dumps(
                 {
@@ -38,9 +48,10 @@ class BrowserProvider:
                     "claims": [
                         {
                             "kind": "observation",
-                            "text": "The entry module imports read_file from reader.",
+                            "text": lesson_text,
                             "citations": [citation],
                         }
+                        for lesson_text in texts
                     ],
                     "limitations": ["Deterministic test demonstration."],
                 }

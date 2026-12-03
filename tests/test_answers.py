@@ -154,11 +154,14 @@ class FakeAnswerProvider:
         self.release: asyncio.Event | None = None
         self.reader: AsyncSession | None = None
         self.output: str | None = None
+        self.fail = False
 
     async def generate(self, request: GenerationInput) -> Generated:
         self.calls.append(request)
         assert self.reader is None or not self.reader.in_transaction()
         self.entered.set()
+        if self.fail:
+            raise RuntimeError("provider-private diagnostic")
         if self.release is not None:
             await self.release.wait()
         if self.output is not None:
@@ -537,6 +540,43 @@ async def test_all_modes_and_canonical_citations(migrated_database: Settings) ->
             response = await api.post(explanation_url)
             assert response.status_code == 502
             assert response.json()["error"]["code"] == "invalid_generation_output"
+            lesson_url = f"/api/v1/snapshots/{snapshot}/learning/generate"
+            selection = {"unit": "architecture", "difficulty": "advanced"}
+            lesson_claims = [{**CLAIM, "citations": ["E1"]} for _ in range(5)]
+            lesson_claims += [
+                {**CLAIM, "text": question, "citations": ["E1"]}
+                for question in (
+                    "Where is the helper called?",
+                    "Where is it imported?",
+                    "Which module provides it?",
+                    "What name is imported? || The helper.",
+                    "What alias is used? || read_file.",
+                )
+            ]
+            provider.output = json.dumps({**ANS, "claims": lesson_claims})
+            response = await api.post(lesson_url, json=selection)
+            assert response.status_code == 200, response.text
+            assert response.json()["prompt_version"] == "grounded-lesson-v1"
+            assert response.json()["citations"][0]["snapshot_id"] == str(snapshot)
+            assert provider.calls[-1].lesson
+            assert "trade-offs" in provider.calls[-1].question
+            calls = len(provider.calls)
+            response = await api.post(
+                lesson_url, json=selection, headers={"X-RepoBrain-Demo": "1"}
+            )
+            assert response.status_code in (403, 503)
+            assert len(provider.calls) == calls
+            lesson_claims[0]["citations"] = ["E99"]
+            provider.output = json.dumps({**ANS, "claims": lesson_claims})
+            assert (await api.post(lesson_url, json=selection)).status_code == 502
+            provider.output = "{"
+            assert (await api.post(lesson_url, json=selection)).status_code == 502
+            provider.fail = True
+            response = await api.post(lesson_url, json=selection)
+            assert response.status_code == 502
+            assert response.json()["error"]["code"] == "generation_failed"
+            assert "provider-private diagnostic" not in response.text
+            provider.fail = False
             count = len(provider.calls)
             response = await api.post(
                 f"/api/v1/snapshots/{empty}/answer", json={"question": QUESTION}

@@ -8,7 +8,7 @@ from sqlalchemy.orm import defer
 
 from repobrain.database.models import RepositorySnapshot, SourceChunk, SourceFile
 from repobrain.graph.exploration import ExplorationError, Identity
-from repobrain.graph.understanding import understand
+from repobrain.graph.understanding import Span, understand
 from repobrain.search.service import Match, SearchResponse, lexical_index, make_match
 
 QUESTION = (
@@ -19,7 +19,7 @@ QUESTION = (
 
 
 async def explanation_evidence(
-    session: AsyncSession, snapshot_id: UUID
+    session: AsyncSession, snapshot_id: UUID, unit: str | None = None
 ) -> SearchResponse:
     snapshot = await session.get(RepositorySnapshot, snapshot_id)
     if snapshot is not None and snapshot.upload_workspace_id is not None:
@@ -38,7 +38,19 @@ async def explanation_evidence(
     # Prioritize repository descriptions, entry candidates, and import edges.
     # Keep one anchor per file so the context covers multiple components.
     anchors: dict[str, int] = {}
+    preferred: list[Span] = []
+    if unit in ("architecture", "dependencies", "flow"):
+        preferred = [*findings.relationships, *findings.imports]
+    elif unit in ("entry", "files"):
+        preferred = [*findings.entry_candidates]
+    elif unit == "symbols":
+        preferred = [
+            Span(path=symbol.path, line=symbol.start_line)
+            for symbol in findings.symbols
+            if symbol.start_line is not None
+        ]
     for span in [
+        *preferred,
         *findings.descriptions,
         *findings.entry_candidates,
         *findings.relationships,
