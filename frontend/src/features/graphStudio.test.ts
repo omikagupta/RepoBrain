@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest'
 import type { GraphEdge, GraphNode } from '../api/contracts'
-import { connections, MAX_STUDIO_EDGES, MAX_STUDIO_NODES, studioNeighborhood } from './graphStudio'
+import { connections, MAX_STUDIO_EDGES, MAX_STUDIO_NODES, shortestPath, studioNeighborhood } from './graphStudio'
+import { graphJson, graphSvg } from './graphExport'
 
 const node = (id: string): GraphNode => ({
   id, snapshot_id: 'snapshot', kind: 'module', qualified_name: id, path: id + '.py',
@@ -32,4 +33,32 @@ test('deduplicates shared edges, preserves static direction, and collapses to th
   expect(studioNeighborhood(nodes, edges, 'a', true))
     .toEqual({ nodes: [nodes[0]], edges: [], truncated: false })
   expect(studioNeighborhood([], [], 'a', false).nodes).toEqual([])
+})
+
+test('finds a shortest directed path within two hops and bounded edge input', () => {
+  const ab = edge('ab', 'a', 'b'), bc = edge('bc', 'b', 'c'), cd = edge('cd', 'c', 'd')
+  const ca = edge('ca', 'c', 'a'), ac = edge('ac', 'a', 'c')
+  expect(shortestPath([ab, bc, cd, ca], 'a', 'c')).toEqual([ab, bc])
+  expect(shortestPath([ab, bc, cd, ca, ac], 'a', 'c')).toEqual([ac])
+  expect(shortestPath([ab, bc, cd, ca], 'a', 'd')).toBeNull()
+  expect(shortestPath([ab, bc], 'c', 'a')).toBeNull()
+  expect(shortestPath([...Array<GraphEdge>(MAX_STUDIO_EDGES).fill(ab), bc], 'a', 'c')).toBeNull()
+})
+
+test('exports only the bounded view and escapes repository text in SVG', () => {
+  const unsafe = { ...node('a'), qualified_name: '<script>&', path: 'src/<x>.py' }
+  const view = {
+    snapshot: { snapshot_id: 'snapshot', repository: 'sample/repo', commit_sha: 'a'.repeat(40) },
+    nodes: [unsafe, node('b')], edges: [edge('ab', 'a', 'b')],
+    truncation: { neighborhood: true, rendering: false, pathSearch: false },
+    parameters: { depth: 1, selected: 'a' },
+  }
+  expect(JSON.parse(graphJson(view))).toMatchObject({ scope: 'bounded visible view', ...view })
+  const svg = graphSvg(view, new Map([['a', { x: 1, y: 2 }], ['b', { x: 3, y: 4 }]]), new Set(['ab']))
+  const doc = new DOMParser().parseFromString(svg, 'image/svg+xml')
+  expect(doc.querySelector('parsererror, script')).toBeNull()
+  expect(doc.querySelector('g > title')?.textContent).toContain('src/<x>.py')
+  expect(doc.querySelector('path[marker-end]')).not.toBeNull()
+  expect(svg).toContain('Dashed: Imports')
+  expect(svg).toContain('Truncated view')
 })
