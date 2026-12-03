@@ -137,6 +137,10 @@ button:hover:not(:disabled),.button:hover { background:var(--raised); }
 .node-list button[aria-pressed="true"] { background:var(--accent-bg); }
 .node-list small { display:block; overflow-wrap:anywhere; }
 .node-list i,.legend i { width:11px; height:11px; display:inline-block; flex:none; border-radius:3px; }
+.legend i[data-kind="class"] { border-radius:0; transform:rotate(45deg) scale(.78); }
+.legend i[data-kind="function"] { border-radius:50%; }
+.legend i[data-kind="method"] { border-radius:0; clip-path:polygon(25% 0,75% 0,100% 50%,75% 100%,25% 100%,0 50%); }
+.studio-connections { max-height:15rem; overflow:auto; padding-left:1.25rem; overflow-wrap:anywhere; }
 .pager,.graph-options,.legend,.canvas-tools { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:9px 12px; }
 .pager { justify-content:space-between; border-top:1px solid var(--border); }
 .graph-options { align-items:start; }

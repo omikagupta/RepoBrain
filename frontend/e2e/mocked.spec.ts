@@ -117,10 +117,14 @@ test('filters graph and shows server truncation and textual edges', async ({ pag
       relationship: 'IMPORTS', line: 1, column: 0, provenance: 'fixture' }],
   } }))
   await page.goto('/snapshots/' + id + '/graph')
+  await page.getByLabel('Qualified name prefix').fill('entry')
+  await page.getByLabel('Exact file path').fill('entry.py')
   await page.getByLabel('Node kind').selectOption('module')
   const filtered = page.waitForRequest((request) => request.url().includes('/nodes?limit=24&kind=module'))
   await page.getByRole('button', { name: 'Apply filters' }).click()
-  await filtered
+  const filters = new URL((await filtered).url()).searchParams
+  expect(filters.get('qualified_name_prefix')).toBe('entry')
+  expect(filters.get('path')).toBe('entry.py')
   await page.getByRole('button', { name: /entry\s*entry\.py/ }).click()
   await expect(page.getByText(/server truncated/)).toBeVisible()
   const imports = page.waitForRequest((request) => request.url().includes('relationship=IMPORTS'))
@@ -128,4 +132,25 @@ test('filters graph and shows server truncation and textual edges', async ({ pag
   await imports
   await page.getByText(/Text view/).click()
   await expect(page.locator('.edge-list')).toContainText(/entry\s*IMPORTS →\s*reader/)
+  const expanded = page.waitForRequest((request) => request.url().includes('/neighborhood?') && request.url().includes('depth=2'))
+  await page.getByRole('button', { name: 'Expand neighborhood' }).click()
+  await expanded
+  await expect(page.getByRole('button', { name: 'Expand neighborhood' })).toBeDisabled()
+  await page.getByRole('button', { name: 'Collapse neighborhood' }).click()
+  await expect(page.getByText('Text view · 1 nodes, 0 relationships')).toBeVisible()
+  await page.getByRole('button', { name: 'Reset exploration' }).click()
+  await expect(page.getByLabel('Qualified name prefix')).toHaveValue('')
+  await expect(page.getByText('Choose a node to load its neighborhood.')).toBeVisible()
+})
+
+test('shows an empty graph without offering neighborhood expansion', async ({ page }) => {
+  await page.route('**/readiness', (route) => route.fulfill({ json: {
+    ...identity, graph_analyzed: true, lexical_version: null, vector_version: null,
+  } }))
+  await page.route('**/nodes?*', (route) => route.fulfill({ json: { items: [], next_cursor: null } }))
+  await page.goto('/snapshots/' + id + '/graph')
+  await expect(page.getByRole('heading', { name: 'Graph Studio' })).toBeVisible()
+  await expect(page.getByText('No nodes matched these filters.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Expand neighborhood' })).toBeDisabled()
+  await expect(page.locator('.graph-canvas')).toHaveCount(0)
 })
