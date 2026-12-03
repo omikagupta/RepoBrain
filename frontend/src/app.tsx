@@ -7,6 +7,7 @@ import { uuidPattern } from './api/validation'
 import type { Snapshot } from './api/contracts'
 import { Overview, RepositoryPage, savedSnapshots, useSnapshot } from './features/repository'
 import { SearchPage, SavedAnswers } from './features/retrieval'
+import { SessionLibrary } from './features/sessionLibrary'
 import { Busy, Empty, ErrorNotice, Heading } from './ui'
 import { AuthBoundary, hosted } from './features/auth'
 import { WorkspacePage } from './features/workspace'
@@ -79,6 +80,7 @@ function Shell({ snapshot, id, children }: { snapshot?: Snapshot; id?: string; c
       </Link>}
       <div className="nav-section">WORKSPACE</div>
       <nav id="workspace-navigation" aria-label="Workspace">
+        {!publicDemo && !demo.readOnly && <NavLink to="/conversations"><BookOpen size={17} /><span>Conversation library</span></NavLink>}
         {items.filter(({ key }) => (key !== 'answers' || (!demo.readOnly && !snapshot?.source_digest))
           && (!['understanding', 'learning'].includes(key) || !demo.readOnly)).map(({ key, label, icon: Icon }) => {
           const destination = id ? '/snapshots/' + id + '/' + key : key === 'research' ? '/research' : key === 'overview' ? '/' : ''
@@ -107,6 +109,7 @@ function Shell({ snapshot, id, children }: { snapshot?: Snapshot; id?: string; c
 }
 
 function SnapshotRoute() {
+  const location = useLocation()
   const { snapshotId = '', page = '' } = useParams()
   const demo = useDemo()
   const approved = !demo.readOnly || demo.snapshots.some((entry) => entry.snapshot_id === snapshotId)
@@ -129,7 +132,9 @@ function SnapshotRoute() {
       : page === 'understanding' ? demo.readOnly ? <Empty>Project Understander is unavailable in this demo.</Empty> : <Understander key={snapshotId} id={snapshotId} />
       : page === 'learning' ? demo.readOnly || publicDemo ? <Empty>Learning is unavailable in this demo.</Empty> : <Learning key={snapshotId} id={snapshotId} />
       : page === 'search' ? <SearchPage key={snapshotId} id={snapshotId} /> : page === 'source' ? <SourcePage key={snapshotId} id={snapshotId} /> : page === 'answers'
-        ? hosted || demo.readOnly || record.source_digest ? <Empty>AI answers are unavailable in this workspace.</Empty> : <SavedAnswers key={snapshotId} id={snapshotId} repository={record.repository} revision={record.commit_sha} />
+        ? demo.readOnly || ((hosted || record.source_digest) && !new URLSearchParams(location.search).has('session'))
+          ? <Empty>AI answers are unavailable in this workspace.</Empty>
+          : <SavedAnswers key={snapshotId} id={snapshotId} repository={record.repository} revision={record.source_digest ?? record.commit_sha} generationDisabled={hosted || !!record.source_digest} />
         : <Suspense fallback={<Busy>Loading dependency explorer</Busy>}><GraphPage key={snapshotId} id={snapshotId} /></Suspense>)}
   </Shell>
 }
@@ -142,6 +147,7 @@ export function App() {
   const routes = <Routes><Route path="/" element={publicDemo ? <LandingPage wordmark={wordmark} /> : hosted ? <Shell><WorkspacePage /></Shell> : <Home />} />
     {publicDemo && <Route path="/workbench" element={<Home />} />}
     {!publicDemo && <Route path="/projects" element={<Shell><ProjectsPage /></Shell>} />}
+    {!publicDemo && <Route path="/conversations" element={<Shell><SessionLibrary /></Shell>} />}
     <Route path="/repositories" element={<Shell><RepositoryPage /></Shell>} />
     <Route path="/research" element={<Shell><ResearchPage /></Shell>} />
     <Route path="/snapshots/:snapshotId" element={<SnapshotRoute />} />

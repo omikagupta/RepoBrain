@@ -587,6 +587,12 @@ async def test_all_modes_and_canonical_citations(migrated_database: Settings) ->
             )
             assert left.status_code == right.status_code == 200, (left.text, right.text)
             assert left.json() == right.json()
+            library = "/api/v1/session-library"
+            item_id = created.json()["id"]
+            assert (await api.get(library, params={"q": "IT WORK"})).json()["items"][0][
+                "id"
+            ] == item_id
+            assert (await api.get(library, params={"q": "%"})).json()["items"] == []
             calls = len(provider.calls)
             assert (
                 await api.post(chat + "/turns", json=first_turn)
@@ -612,18 +618,25 @@ async def test_all_modes_and_canonical_citations(migrated_database: Settings) ->
                 reopened["turns"][0]["request"]["previous_questions"]
                 == follow_up["previous_questions"]
             )
-            replacement = await api.post(
-                chat + "/turns",
-                json={
-                    **first_turn,
-                    "request_id": str(uuid4()),
-                    "revision": 1,
-                    "replace_latest": True,
-                    "question": "Where is it imported?",
-                },
+            replacement, pin = await asyncio.gather(
+                api.post(
+                    chat + "/turns",
+                    json={
+                        **first_turn,
+                        "request_id": str(uuid4()),
+                        "revision": 1,
+                        "replace_latest": True,
+                        "question": "Where is it imported?",
+                    },
+                ),
+                api.post(chat + "/organization", json={"action": "pin", "value": True}),
             )
             assert replacement.status_code == 200, replacement.text
-            assert (await api.get(chat)).json()["message_count"] == 2
+            assert pin.status_code == 200
+            detail = (await api.get(chat)).json()
+            assert detail["message_count"] == 2
+            assert detail["pinned"]
+            assert detail["turns"][0]["answer"]["question"] == "Where is it imported?"
             assert (
                 await api.get(chat.replace(str(snapshot), str(empty)))
             ).status_code == 404
@@ -633,6 +646,32 @@ async def test_all_modes_and_canonical_citations(migrated_database: Settings) ->
             assert (await api.get(sessions_url)).json()["items"][0][
                 "title"
             ] == "Reading imports"
+            for action in ("pin", "archive"):
+                assert (
+                    await api.post(
+                        chat + "/organization", json={"action": action, "value": True}
+                    )
+                ).status_code == 200
+            assert (await api.get(sessions_url)).json()["items"] == []
+            assert (
+                await api.get(
+                    library,
+                    params={
+                        "archived": True,
+                        "pinned": True,
+                        "sort": "title",
+                        "q": "READING IMPORTS",
+                    },
+                )
+            ).json()["items"][0]["id"] == item_id
+            assert (await api.get(chat)).json()["revision"] == 2
+            assert (await api.get(chat)).json()["message_count"] == 2
+            assert (
+                await api.post(
+                    chat + "/organization", json={"action": "archive", "value": False}
+                )
+            ).status_code == 200
+            assert len((await api.get(sessions_url)).json()["items"]) == 1
             assert (await api.delete(chat)).status_code == 204
             assert (await api.get(chat)).status_code == 404
             response = await api.post(explanation_url)

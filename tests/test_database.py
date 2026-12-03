@@ -61,7 +61,7 @@ async def test_migration_upgrade(sessions: async_sessionmaker[AsyncSession]) -> 
         vector = await session.scalar(
             text("SELECT extversion FROM pg_extension WHERE extname = 'vector'")
         )
-    assert version == "0011_chat_sessions"
+    assert version == "0012_session_organization"
     assert vector
 
 
