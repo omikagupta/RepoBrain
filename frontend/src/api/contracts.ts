@@ -16,6 +16,7 @@ export interface Snapshot extends Identity {
   error: { code: string; message: string } | null
 }
 export interface Readiness extends Identity {
+  generation_configured?: boolean
   managed_preparation?: boolean
   graph_analyzed: boolean
   lexical_version: string | null

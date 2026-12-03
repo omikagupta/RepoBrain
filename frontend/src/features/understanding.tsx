@@ -6,7 +6,7 @@ import type { EvidenceSpan } from '../api/contracts'
 import { Busy, Empty, ErrorNotice, Heading } from '../ui'
 import { hosted } from './auth'
 
-export function Understander({ id }: { id: string }) {
+export function Understander({ id, canGenerate }: { id: string; canGenerate: boolean }) {
   const query = useQuery({
     queryKey: ['snapshot', id, 'understanding'],
     queryFn: ({ signal }) => api.understanding(id, signal),
@@ -24,15 +24,17 @@ export function Understander({ id }: { id: string }) {
     {query.isPending && <Busy>Reading snapshot evidence</Busy>}
     {query.isError && <ErrorNotice error={query.error} />}
     {data && <>
-      <Section title="AI explanation">
+      <Section title="AI-generated explanation">
         {hosted || data.source_digest
           ? <p>AI explanation is unavailable for hosted or private ZIP snapshots.</p>
+          : !canGenerate ? <p>AI generation is unavailable. Static analysis is available below.</p>
           : <><p>Generation sends selected public source excerpts to the configured provider. Check the linked source before relying on an explanation.</p>
             <button type="button" className="primary self-start" disabled={explanation.isPending}
-              onClick={() => { if (!explanation.isPending) explanation.mutate() }}>Generate AI Explanation</button></>}
+              onClick={() => { if (!explanation.isPending) explanation.mutate() }}>{explanation.isError ? 'Retry AI Explanation' : 'Generate AI Explanation'}</button></>}
         {explanation.isPending && <Busy>Generating cited explanation</Busy>}
         {explanation.isError && <ErrorNotice error={explanation.error} />}
         {explanation.data && <div className="stack" aria-live="polite">
+          <p>Citation references are validated against source. Review the source to assess each claim.</p>
           {explanation.data.status === 'insufficient_evidence' && <Empty>Insufficient evidence for an AI explanation.</Empty>}
           <ol>{explanation.data.claims.map((claim, index) => <li key={index}>
             <strong>{claim.kind === 'observation' ? 'Observation' : 'Inference'}</strong> · {claim.text}

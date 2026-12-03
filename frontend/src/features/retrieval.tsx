@@ -197,7 +197,7 @@ export function SavedAnswers({ id, repository, revision, generationDisabled = fa
       clear={() => create.mutate()} /> :
       detail.isError ? <ErrorNotice error={detail.error} /> :
       active ? <Busy>Restoring saved messages</Busy> :
-      <div className="stack"><Heading eyebrow="Evidence-grounded generation" title="AI answers">Create a conversation to ask questions about this snapshot.</Heading></div>}
+      <div className="stack"><Heading eyebrow="Evidence-grounded generation" title="AI answers">{generationDisabled ? 'AI generation is unavailable. You can reopen saved conversations.' : 'Create a conversation to ask questions about this snapshot.'}</Heading></div>}
   </div>
 }
 
@@ -268,7 +268,7 @@ function Conversation({ id, clear, saved, onSaved, initialDraft = '', onSubmitte
   }
 
   return <div className="page-stack">
-    <Heading eyebrow="Evidence-grounded generation" title="AI answers">Ask a question about this repository and inspect the source behind each claim.</Heading>
+    <Heading eyebrow="AI-generated answers" title="AI answers">Ask a question about this repository and inspect the source behind each claim.</Heading>
     {!saved && <button type="button" className="self-start" onClick={() => {
       if ((latest || history.length || text.trim()) && !window.confirm('Clear this conversation?')) return
       request.cancel()

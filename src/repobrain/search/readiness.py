@@ -14,6 +14,7 @@ class Readiness(Identity):
     lexical_version: str | None
     vector_version: str | None
     managed_preparation: bool = False
+    generation_configured: bool = False
 
 
 @router.get(
@@ -32,6 +33,12 @@ async def readiness(snapshot_id: UUID, session: Db, request: Request) -> Readine
         graph_analyzed=snapshot.counts is not None,
         lexical_version=lexical.chunking_version if lexical else None,
         vector_version=vector.vector_version if vector else None,
+        generation_configured=(
+            request.app.state.tokens is None
+            and request.headers.get("x-repobrain-demo") != "1"
+            and snapshot.identity.source_digest is None
+            and request.app.state.generation.provider is not None
+        ),
         managed_preparation=(
             request.app.state.tokens is not None
             and request.app.state.settings.hosted_prepare_indexes

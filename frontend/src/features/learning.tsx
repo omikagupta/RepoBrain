@@ -9,7 +9,7 @@ import { graphFile } from './workspaceLinks'
 
 const levels = ['beginner', 'intermediate', 'advanced'] as const
 
-export function Learning({ id }: { id: string }) {
+export function Learning({ id, canGenerate }: { id: string; canGenerate: boolean }) {
   const [params, setParams] = useSearchParams()
   const { progress, save } = useLearningProgress(id)
   const state = progress.data
@@ -96,7 +96,8 @@ export function Learning({ id }: { id: string }) {
           {evidence.length < lesson.evidence.length && <p>Showing {evidence.length} of {lesson.evidence.length} available references. Choose a higher level for more.</p>}
         </> : <Empty>No source evidence was available for this lesson.</Empty>}
         {modules.length > 0 && <p><strong>Related modules and symbols.</strong> {modules.join(', ')}</p>}
-        {!hosted && !query.data.source_digest && <GeneratedLesson key={lesson.id + '/' + level}
+        {!hosted && !query.data.source_digest && !canGenerate && <p>AI generation is unavailable. You can continue with this static lesson.</p>}
+        {canGenerate && !hosted && !query.data.source_digest && <GeneratedLesson key={lesson.id + '/' + level}
           id={id} unit={lesson.id} difficulty={level} />}
         <nav className="row" aria-label="Lesson navigation">
           {index > 0 && <Link className="button quiet" to={toLesson(lessons[index - 1].id)} onClick={() => visit(lessons[index - 1].id)}>Previous lesson</Link>}
@@ -130,7 +131,9 @@ function GeneratedLesson({ id, unit, difficulty }: { id: string; unit: string; d
     </button>
     {generation.isPending && <Busy>Generating cited lesson</Busy>}
     {generation.isError && <ErrorNotice error={generation.error} />}
+    {result && <p>AI-generated lesson. Citation references are validated against source. Review the source to assess each claim.</p>}
     {result?.status === 'insufficient_evidence' && <Empty>Insufficient evidence for a generated lesson.</Empty>}
+    {result && <p>AI-generated lesson. Citation references are validated against source. Review the source to assess each claim.</p>}
     {result?.status === 'answered' && <div className="stack">
       {result.claims.slice(0, 5).map((claim, index) => <div key={index}>
         <h4>{sections[index]}</h4>

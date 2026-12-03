@@ -26,6 +26,8 @@ const actions: Record<string, string> = {
   ingestion_busy: 'An ingestion is already running. Wait for it to finish before retrying.',
   github_rate_limited: 'GitHub has temporarily limited requests. Wait before retrying.',
   generation_unavailable: 'Set the generation endpoint and model in the backend environment. Search and graph exploration are still available.',
+  generation_timeout: 'The model ran out of time. Retry the request when you are ready.',
+  invalid_generation_output: 'The model response failed format or citation validation. Retry to request a new response.',
   embedding_unavailable: 'Configure the pinned embedding model on the backend before using this retrieval mode.',
   vector_index_unavailable: 'Build the vector index for this snapshot from the repository workspace.',
   search_index_unavailable: 'Build the lexical index for this snapshot from the repository workspace.',
