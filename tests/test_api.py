@@ -1,9 +1,12 @@
+import logging
+from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import NoReturn
 
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
+from starlette.responses import StreamingResponse
 
 from repobrain.main import create_app
 from repobrain.settings import Settings
@@ -49,16 +52,23 @@ def test_wrong_method_preserves_allow_header(client: TestClient) -> None:
     assert response.json()["error"]["request_id"] == response.headers["x-request-id"]
 
 
-def test_validation_and_unexpected_errors(settings: Settings) -> None:
+def test_validation_and_unexpected_errors(
+    settings: Settings, caplog: pytest.LogCaptureFixture
+) -> None:
     app = create_app(settings)
 
     @app.get("/items/{item_id}", response_model=None)
     async def fail(item_id: int) -> NoReturn:
         raise RuntimeError("private exception details")
 
-    with TestClient(app) as client:
-        invalid = client.get("/items/invalid")
-        failed = client.get("/items/1")
+    logger = logging.getLogger("repobrain.requests")
+    logger.addHandler(caplog.handler)
+    try:
+        with TestClient(app) as client:
+            invalid = client.get("/items/invalid")
+            failed = client.get("/items/1")
+    finally:
+        logger.removeHandler(caplog.handler)
 
     assert invalid.status_code == 422
     assert invalid.json()["error"]["code"] == "validation_error"
@@ -70,6 +80,33 @@ def test_validation_and_unexpected_errors(settings: Settings) -> None:
             "request_id": failed.headers["x-request-id"],
         }
     }
+    records = [record for record in caplog.records if record.msg == "request_failed"]
+    assert records
+    for record in records:
+        assert record.exc_info is None
+        assert record.__dict__["event_fields"]["error_type"] == "RuntimeError"
+    assert "private exception details" not in caplog.text
+
+
+def test_stream_failure_omits_original_exception(settings: Settings) -> None:
+    app = create_app(settings)
+
+    async def chunks() -> AsyncIterator[bytes]:
+        yield b"start"
+        raise RuntimeError("private stream details")
+
+    @app.get("/stream")
+    async def stream() -> StreamingResponse:
+        return StreamingResponse(chunks())
+
+    with (
+        TestClient(app) as client,
+        pytest.raises(
+            RuntimeError, match="Response failed after headers were sent"
+        ) as error,
+    ):
+        client.get("/stream")
+    assert error.value.__suppress_context__
 
 
 def test_invalid_log_level_prevents_startup(

@@ -130,7 +130,10 @@ export function SavedAnswers({ id, repository, revision, generationDisabled = fa
   const list = useQuery({ queryKey: [...listKey, offset], queryFn: ({ signal }) => api.sessions(id, offset, signal) })
   const active = params.get('session') ?? list.data?.items[0]?.id ?? ''
   const listRefresh = () => client.invalidateQueries({ queryKey: listKey })
-  const open = (chat: string) => { setTitle(null); setParams(draft ? { session: chat, draft } : { session: chat }) }
+  const open = (chat: string, keepDraft = false) => {
+    setTitle(null)
+    setParams(keepDraft && draft ? { session: chat, draft } : { session: chat })
+  }
   const detailKey = ['snapshot', id, 'session', active]
   const detail = useQuery({
     queryKey: detailKey, enabled: uuidPattern.test(active), gcTime: 0,
@@ -138,7 +141,7 @@ export function SavedAnswers({ id, repository, revision, generationDisabled = fa
   })
   const create = useMutation({
     mutationFn: () => api.startSession(id),
-    onSuccess: (chat) => { setOffset(0); open(chat.id); void listRefresh() },
+    onSuccess: (chat) => { setOffset(0); open(chat.id, true); void listRefresh() },
   })
   const rename = useMutation({
     mutationFn: ({ chat, name }: { chat: string; name: string }) => api.renameSession(id, chat, name),
@@ -188,7 +191,9 @@ export function SavedAnswers({ id, repository, revision, generationDisabled = fa
         }}>Delete conversation</button>
       </>}
     </aside>
-    {detail.data ? <Conversation key={active + '/' + draft} id={id} saved={detail.data} onSaved={listRefresh} initialDraft={draft} generationDisabled={generationDisabled || detail.data.archived}
+    {detail.data ? <Conversation key={active} id={id} saved={detail.data} onSaved={listRefresh} initialDraft={draft}
+      onSubmitted={() => { if (params.has('draft')) setParams({ session: active }, { replace: true }) }}
+      generationDisabled={generationDisabled || detail.data.archived}
       clear={() => create.mutate()} /> :
       detail.isError ? <ErrorNotice error={detail.error} /> :
       active ? <Busy>Restoring saved messages</Busy> :
@@ -196,8 +201,9 @@ export function SavedAnswers({ id, repository, revision, generationDisabled = fa
   </div>
 }
 
-function Conversation({ id, clear, saved, onSaved, initialDraft = '', generationDisabled = false }: {
-  id: string; clear: () => void; saved?: SessionDetail; onSaved?: () => Promise<unknown>; initialDraft?: string; generationDisabled?: boolean
+function Conversation({ id, clear, saved, onSaved, initialDraft = '', onSubmitted, generationDisabled = false }: {
+  id: string; clear: () => void; saved?: SessionDetail; onSaved?: () => Promise<unknown>; initialDraft?: string
+  onSubmitted?: () => void; generationDisabled?: boolean
 }) {
   const [text, setText] = useState(initialDraft)
   const [mode, setMode] = useState<Mode>('graph-enhanced')
@@ -244,6 +250,7 @@ function Conversation({ id, clear, saved, onSaved, initialDraft = '', generation
     const questions = editing ? latest?.context?.questions ?? [] : previous.slice(-3).map((turn) => turn.question)
     if (!request.submit(text, mode, undefined, { questions, reference },
       operation(editing && (!!answer || !!latest?.operation?.replace)))) return
+    onSubmitted?.()
     setHistory(previous)
     setReference(null)
     setEditing(false)

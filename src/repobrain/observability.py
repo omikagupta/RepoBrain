@@ -6,7 +6,6 @@ from datetime import UTC, datetime
 from time import perf_counter
 from uuid import uuid4
 
-from sqlalchemy.exc import SQLAlchemyError
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.requests import Request
 from starlette.responses import JSONResponse
@@ -94,11 +93,10 @@ class RequestMiddleware:
         except Exception as exc:
             if status_code is not None:
                 # The server must terminate a response that has already started.
-                raise
-            # Driver exceptions can include failed row contents.
+                raise RuntimeError("Response failed after headers were sent") from None
+            # Exception messages may contain query values, source, or credentials.
             logger.error(
                 "request_failed",
-                exc_info=not isinstance(exc, SQLAlchemyError),
                 extra={
                     "event_fields": {
                         "request_id": request_id,
