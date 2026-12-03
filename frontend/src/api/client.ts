@@ -96,6 +96,8 @@ const withQuery = (path: string, entries: [string, string | number | null | unde
 export const api = {
   understanding: (id: string, signal?: AbortSignal) => request<Understanding>(scope(id) + '/understanding', signal),
   explainProject: (id: string) => request<Answer>(scope(id) + '/understanding/explanation', undefined, {}),
+  generateLesson: (id: string, unit: string, difficulty: string) =>
+    request<Answer>(scope(id) + '/learning/generate', undefined, { unit, difficulty }),
   uploadPolicy: (signal?: AbortSignal) => request<{ enabled: boolean; max_bytes: number }>('/projects/upload-policy', signal),
   projects: (q: string, signal?: AbortSignal) => request<ProjectRecord[]>(withQuery('/projects', [['q', q]]), signal),
   createProject: (repository: string, ref: string) => request<ProjectRecord>('/projects', undefined, { repository, ref }),

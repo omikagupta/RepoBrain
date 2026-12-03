@@ -12,6 +12,7 @@ from repobrain.answers.evidence import (
     materialize,
     validate_citations,
 )
+from repobrain.answers.learning import LessonRequest, validate_lesson
 from repobrain.answers.models import (
     AnswerRequest,
     AnswerResponse,
@@ -70,6 +71,7 @@ async def answer_question(
     generation: Generation,
     *,
     project_explanation: bool = False,
+    lesson: LessonRequest | None = None,
 ) -> AnswerResponse:
     started = perf_counter()
     mode, question = payload.retrieval_mode, payload.question
@@ -80,8 +82,10 @@ async def answer_question(
             text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
         )
         results = (
-            await explanation_evidence(session, snapshot_id)
-            if project_explanation
+            await explanation_evidence(
+                session, snapshot_id, lesson.unit if lesson else None
+            )
+            if project_explanation or lesson is not None
             else await lexical_search(session, snapshot_id, question, MAX_CANDIDATES)
         )
     else:
@@ -137,7 +141,7 @@ async def answer_question(
     if context.evidence:
         generation_started = perf_counter()
         generated = await generation.generate(
-            GenerationInput(question, context.serialized)
+            GenerationInput(question, context.serialized, lesson=lesson is not None)
         )
         generation_ms = (perf_counter() - generation_started) * 1000
         assert generation.provider is not None
@@ -147,6 +151,8 @@ async def answer_question(
             if len(generated.text.encode("utf-8")) > MAX_OUTPUT_BYTES:
                 raise invalid_output()
             draft = Draft.model_validate_json(generated.text)
+            if lesson is not None:
+                validate_lesson(draft)
         except (ValidationError, ValueError, RecursionError):
             raise invalid_output() from None
     else:
@@ -161,7 +167,7 @@ async def answer_question(
         question=question,
         retrieval=policy,
         generator=generator,
-        prompt_version=PROMPT_VERSION,
+        prompt_version="grounded-lesson-v1" if lesson else PROMPT_VERSION,
         status=draft.status,
         claims=claims,
         citations=citations,
@@ -198,4 +204,25 @@ async def explain_project(
         None,
         request.app.state.generation,
         project_explanation=True,
+    )
+
+
+@router.post("/learning/generate", summary="Generate a cited repository lesson")
+async def generate_lesson(
+    snapshot_id: UUID, payload: LessonRequest, session: Db, request: Request
+) -> AnswerResponse:
+    if (
+        request.app.state.tokens is not None
+        or request.headers.get("x-repobrain-demo") == "1"
+    ):
+        raise ExplorationError(
+            503, "generation_unavailable", "AI lessons are unavailable in this mode"
+        )
+    return await answer_question(
+        session,
+        snapshot_id,
+        AnswerRequest(question=payload.question(), retrieval_mode="lexical"),
+        None,
+        request.app.state.generation,
+        lesson=payload,
     )

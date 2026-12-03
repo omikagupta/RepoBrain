@@ -1,8 +1,9 @@
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router-dom'
 import { api } from '../api/client'
 import { Busy, Empty, ErrorNotice, Heading } from '../ui'
 import { learningPath, sourceCitation } from './learningPath'
+import { hosted } from './auth'
 
 const levels = ['beginner', 'intermediate', 'advanced'] as const
 
@@ -55,6 +56,8 @@ export function Learning({ id }: { id: string }) {
           {evidence.length < lesson.evidence.length && <p>Showing {evidence.length} of {lesson.evidence.length} available references. Choose a higher level for more.</p>}
         </> : <Empty>No source evidence was available for this lesson.</Empty>}
         {modules.length > 0 && <p><strong>Related modules and symbols.</strong> {modules.join(', ')}</p>}
+        {!hosted && !query.data.source_digest && <GeneratedLesson key={lesson.id + '/' + level}
+          id={id} unit={lesson.id} difficulty={level} />}
         <nav className="row" aria-label="Lesson navigation">
           {index > 0 && <Link className="button quiet" to={toLesson(lessons[index - 1].id)}>Previous lesson</Link>}
           {index + 1 < lessons.length && <Link className="button quiet" to={toLesson(lessons[index + 1].id)}>Next lesson</Link>}
@@ -62,4 +65,52 @@ export function Learning({ id }: { id: string }) {
       </section>
     </div>}
   </div>
+}
+
+const sections = [
+  'Concept and purpose', 'How it works', 'Module connections', 'Code walkthrough', 'Next reading',
+]
+
+function GeneratedLesson({ id, unit, difficulty }: { id: string; unit: string; difficulty: typeof levels[number] }) {
+  const generation = useMutation({ mutationFn: () => api.generateLesson(id, unit, difficulty) })
+  const result = generation.data
+  const citations = (ids: string[]) => ids.map((citationId) => {
+    const item = result?.citations.find((citation) => citation.citation_id === citationId)
+    return item && <Link key={citationId} className="commit-link"
+      to={sourceCitation(id, { path: item.path, line: item.start_line })}>
+      <code>{item.path}:{item.start_line}–{item.end_line}</code>{' '}
+    </Link>
+  })
+  return <section className="stack" aria-label="Generated lesson">
+    <h3>AI lesson</h3>
+    <p>Generation sends selected public source excerpts to the configured provider. Check the citations for support.</p>
+    <button className="button primary self-start" type="button" disabled={generation.isPending}
+      onClick={() => { if (!generation.isPending) generation.mutate() }}>
+      {generation.isError ? 'Retry lesson' : 'Generate Lesson'}
+    </button>
+    {generation.isPending && <Busy>Generating cited lesson</Busy>}
+    {generation.isError && <ErrorNotice error={generation.error} />}
+    {result?.status === 'insufficient_evidence' && <Empty>Insufficient evidence for a generated lesson.</Empty>}
+    {result?.status === 'answered' && <div className="stack">
+      {result.claims.slice(0, 5).map((claim, index) => <div key={index}>
+        <h4>{sections[index]}</h4>
+        <p><strong>{claim.kind === 'observation' ? 'Observation' : 'Inference'}.</strong> {claim.text}</p>
+        {citations(claim.citations)}
+      </div>)}
+      <h4>Practice questions</h4>
+      <ol>{result.claims.slice(5, 8).map((claim, index) => <li key={index}>
+        {claim.text} {citations(claim.citations)}
+      </li>)}</ol>
+      <h4>Interview questions</h4>
+      {result.claims.slice(8).map((claim, index) => {
+        const [question, answer] = claim.text.split(' || ')
+        return <details key={index}><summary>{question} · Reveal answer</summary>
+          <p><strong>{claim.kind === 'observation' ? 'Observation' : 'Inference'}.</strong> {answer}</p>
+          {citations(claim.citations)}
+        </details>
+      })}
+    </div>}
+    {!!result?.limitations.length && <><h4>Unknowns and limitations</h4>
+      <ul>{result.limitations.map((item, index) => <li key={index}>{item}</li>)}</ul></>}
+  </section>
 }

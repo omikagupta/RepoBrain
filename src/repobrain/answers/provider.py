@@ -27,6 +27,15 @@ inferences. Use plain text. Do not generate citation URLs, hashes or line
 ranges, or invent files, functions, dependencies or behavior. If evidence is
 insufficient, use status insufficient_evidence, empty claims, and at least
 one plain-text limitation. Include at most six limitations."""
+LESSON_PROMPT = """
+For an answered lesson, return exactly ten short claims in this order:
+1 concept, purpose and importance; 2 how it works; 3 connections with other
+modules; 4 explain a cited code excerpt; 5 suggested next reading (inference);
+6–8 three distinct practice questions ending in a question mark; 9–10 two
+distinct interview questions with answers in the format Question? || Answer.
+Keep every entry cited. Describe unknowns in limitations. Do not invent
+connections or runtime behavior to fill a section. Use insufficient_evidence
+if the supplied source is too sparse for a useful lesson."""
 
 
 def json_bytes(value: object) -> bytes:
@@ -39,6 +48,7 @@ def json_bytes(value: object) -> bytes:
 class GenerationInput:
     question: str
     evidence_json: bytes
+    lesson: bool = False
 
 
 @dataclass(frozen=True)
@@ -114,7 +124,11 @@ def request_body(model: str, request: GenerationInput) -> bytes:
         {
             "model": model,
             "messages": [
-                {"role": "system", "content": SYSTEM_PROMPT},
+                {
+                    "role": "system",
+                    "content": SYSTEM_PROMPT
+                    + (LESSON_PROMPT if request.lesson else ""),
+                },
                 {
                     "role": "user",
                     "content": json_bytes({"question": request.question}).decode(),
