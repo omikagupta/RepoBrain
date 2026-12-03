@@ -146,6 +146,7 @@ async def test_hosted_ownership_and_ingestion_race(
 
             for suffix in (
                 "/readiness",
+                "/learning",
                 "/graph",
                 "/nodes",
                 "/edges",
@@ -177,6 +178,18 @@ async def test_hosted_ownership_and_ingestion_race(
                 await client.get(source + "/search/vector?q=code", headers=alice)
             ).status_code == 503
             assert (await client.get(polling, headers=bob)).status_code == 404
+            progress = source + "/learning"
+            complete = {
+                "action": "complete",
+                "lesson": "overview",
+                "difficulty": "advanced",
+            }
+            assert (
+                await client.post(progress, json=complete, headers=bob)
+            ).status_code == 404
+            response = await client.post(progress, json=complete, headers=alice)
+            assert response.status_code == 200, response.text
+            assert response.json()["completed"] == ["overview"]
 
             remove = f"{workspace}/repositories/{repository_id}"
             assert (await client.delete(remove, headers=bob)).status_code == 404
@@ -184,6 +197,7 @@ async def test_hosted_ownership_and_ingestion_race(
             assert (
                 await client.post(ingest, json={"repository": repository}, headers=bob)
             ).status_code == 200
+            assert (await client.get(progress, headers=bob)).json()["completed"] == []
             started.clear()
             proceed.clear()
             async with asyncio.timeout(10):

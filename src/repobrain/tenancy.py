@@ -15,9 +15,12 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from repobrain.database.models import (
+    LearningProgress,
     Repository,
     RepositorySnapshot,
     SaaSUser,
+    SourceBookmark,
+    SourceFile,
     Workspace,
     WorkspaceSnapshot,
 )
@@ -297,20 +300,36 @@ async def remove_repository(
         )
         if workspace is None:
             raise hidden()
-        removed = await session.scalar(
-            delete(WorkspaceSnapshot)
-            .where(
-                WorkspaceSnapshot.workspace_id == workspace.id,
-                WorkspaceSnapshot.snapshot_id.in_(
-                    select(RepositorySnapshot.id).where(
-                        RepositorySnapshot.repository_id == repository_id
-                    )
+        removed = list(
+            await session.scalars(
+                delete(WorkspaceSnapshot)
+                .where(
+                    WorkspaceSnapshot.workspace_id == workspace.id,
+                    WorkspaceSnapshot.snapshot_id.in_(
+                        select(RepositorySnapshot.id).where(
+                            RepositorySnapshot.repository_id == repository_id
+                        )
+                    ),
+                )
+                .returning(WorkspaceSnapshot.snapshot_id)
+            )
+        )
+        if not removed:
+            raise hidden()
+        await session.execute(
+            delete(LearningProgress).where(
+                LearningProgress.workspace_id == workspace.id,
+                LearningProgress.snapshot_id.in_(removed),
+            )
+        )
+        await session.execute(
+            delete(SourceBookmark).where(
+                SourceBookmark.workspace_id == workspace.id,
+                SourceBookmark.source_file_id.in_(
+                    select(SourceFile.id).where(SourceFile.snapshot_id.in_(removed))
                 ),
             )
-            .returning(WorkspaceSnapshot.snapshot_id)
         )
-        if removed is None:
-            raise hidden()
         workspace.revision += 1
 
 

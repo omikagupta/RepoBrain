@@ -1,8 +1,8 @@
-import type { EvidenceSpan, Understanding } from '../api/contracts'
+import type { EvidenceSpan, LearningUnit, Understanding } from '../api/contracts'
 
 type Evidence = EvidenceSpan & { text: string; modules?: string[]; symbol?: string }
 type Lesson = {
-  id: string
+  id: LearningUnit
   title: string
   objective: string
   explanation: string
