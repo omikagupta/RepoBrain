@@ -8,6 +8,7 @@ import type { Snapshot } from './api/contracts'
 import { Overview, RepositoryPage, savedSnapshots, useSnapshot } from './features/repository'
 import { SearchPage, SavedAnswers } from './features/retrieval'
 import { SessionLibrary } from './features/sessionLibrary'
+import { WorkspaceDashboard } from './features/workspaceDashboard'
 import { Busy, Empty, ErrorNotice, Heading } from './ui'
 import { AuthBoundary, hosted } from './features/auth'
 import { WorkspacePage } from './features/workspace'
@@ -56,7 +57,9 @@ function Shell({ snapshot, id, children }: { snapshot?: Snapshot; id?: string; c
   const workspace = useQuery({ queryKey: ['workspace'], queryFn: ({ signal }) => api.workspace(signal), enabled: hosted })
   const options = (hosted ? workspace.data?.snapshots ?? [] : demo.readOnly ? demo.snapshots : savedSnapshots()).filter((item) => item.snapshot_id !== id)
   const choices = snapshot ? [snapshot, ...options] : options
-  const section = items.find((item) => location.pathname.endsWith('/' + item.key))?.label ?? (location.pathname.endsWith('/repository') || location.pathname === '/repositories' ? 'Repository workspace' : 'Overview')
+  const section = items.find((item) => location.pathname.endsWith('/' + item.key))?.label ?? ({
+    '/': 'Project dashboard', '/projects': 'Projects', '/conversations': 'Conversation library',
+  }[location.pathname] ?? 'Repository workspace')
   const repositoryRoute = hosted ? '/' : '/repositories'
   return <div className="shell" data-theme={theme} data-collapsed={collapsed}>
     <a href="#workspace-main" className="skip">Skip to content</a>
@@ -80,6 +83,7 @@ function Shell({ snapshot, id, children }: { snapshot?: Snapshot; id?: string; c
       </Link>}
       <div className="nav-section">WORKSPACE</div>
       <nav id="workspace-navigation" aria-label="Workspace">
+        {!publicDemo && !demo.readOnly && <NavLink to="/" end><LayoutDashboard size={17} /><span>Project dashboard</span></NavLink>}
         {!publicDemo && !demo.readOnly && <NavLink to="/conversations"><BookOpen size={17} /><span>Conversation library</span></NavLink>}
         {items.filter(({ key }) => (key !== 'answers' || (!demo.readOnly && !snapshot?.source_digest))
           && (!['understanding', 'learning'].includes(key) || !demo.readOnly)).map(({ key, label, icon: Icon }) => {
@@ -131,20 +135,21 @@ function SnapshotRoute() {
       ? <Empty>Ingestion must complete before opening this workspace.</Empty>
       : page === 'understanding' ? demo.readOnly ? <Empty>Project Understander is unavailable in this demo.</Empty> : <Understander key={snapshotId} id={snapshotId} />
       : page === 'learning' ? demo.readOnly || publicDemo ? <Empty>Learning is unavailable in this demo.</Empty> : <Learning key={snapshotId} id={snapshotId} />
-      : page === 'search' ? <SearchPage key={snapshotId} id={snapshotId} /> : page === 'source' ? <SourcePage key={snapshotId} id={snapshotId} /> : page === 'answers'
+      : page === 'search' ? <SearchPage key={snapshotId} id={snapshotId} canDraft={!hosted && !demo.readOnly && !record.source_digest} /> : page === 'source' ? <SourcePage key={snapshotId} id={snapshotId} /> : page === 'answers'
         ? demo.readOnly || ((hosted || record.source_digest) && !new URLSearchParams(location.search).has('session'))
           ? <Empty>AI answers are unavailable in this workspace.</Empty>
           : <SavedAnswers key={snapshotId} id={snapshotId} repository={record.repository} revision={record.source_digest ?? record.commit_sha} generationDisabled={hosted || !!record.source_digest} />
-        : <Suspense fallback={<Busy>Loading dependency explorer</Busy>}><GraphPage key={snapshotId} id={snapshotId} /></Suspense>)}
+        : <Suspense fallback={<Busy>Loading dependency explorer</Busy>}><GraphPage key={snapshotId} id={snapshotId} canDraft={!hosted && !demo.readOnly && !record.source_digest} /></Suspense>)}
   </Shell>
 }
 function Home() {
   const demo = useDemo()
   if (demo.snapshots.length === 1) return <Navigate replace to={'/snapshots/' + demo.snapshots[0].snapshot_id + '/overview'} />
+  if (!demo.readOnly && !publicDemo) return <Shell><WorkspaceDashboard />{hosted && <WorkspacePage />}</Shell>
   return <Shell><div className="page-stack"><Heading eyebrow="Workspace" title="Repositories">Open a pinned source snapshot.</Heading><Link className="button primary self-start" to="/repositories">Open repository workspace <ArrowRight size={16} /></Link></div></Shell>
 }
 export function App() {
-  const routes = <Routes><Route path="/" element={publicDemo ? <LandingPage wordmark={wordmark} /> : hosted ? <Shell><WorkspacePage /></Shell> : <Home />} />
+  const routes = <Routes><Route path="/" element={publicDemo ? <LandingPage wordmark={wordmark} /> : <Home />} />
     {publicDemo && <Route path="/workbench" element={<Home />} />}
     {!publicDemo && <Route path="/projects" element={<Shell><ProjectsPage /></Shell>} />}
     {!publicDemo && <Route path="/conversations" element={<Shell><SessionLibrary /></Shell>} />}

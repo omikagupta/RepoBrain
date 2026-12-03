@@ -3,12 +3,13 @@
 import asyncio
 import json
 import os
+from hashlib import sha1
 from uuid import UUID
 
 import httpx
 import uvicorn
 from conftest import upgrade_fresh_database
-from test_ingestion import FixtureGitHub
+from test_ingestion import FixtureGitHub, entry
 from test_vector_retrieval import FakeProvider, seed
 
 from repobrain.answers.models import GeneratorIdentity
@@ -21,6 +22,21 @@ from repobrain.search.vector import build_vector_index
 from repobrain.settings import Settings
 
 SNAPSHOT = UUID("9bdaf39e-b9e0-4acf-89a5-0bfcdda66f53")
+
+
+def browser_repository() -> FixtureGitHub:
+    repository = FixtureGitHub("sample/browser-project")
+    repository.entries = []
+    repository.contents = {}
+    for path, body in (
+        ("app.py", b"from reader import read_file\n"),
+        ("reader.py", b"def read_file(path):\n    return path.read_text()\n"),
+    ):
+        header = f"blob {len(body)}\x00".encode()
+        digest = sha1(header + body, usedforsecurity=False).hexdigest()
+        repository.entries.append(entry(path, sha=digest, size=len(body)))
+        repository.contents[digest] = body
+    return repository
 
 
 class BrowserProvider:
@@ -86,9 +102,7 @@ if __name__ == "__main__":
     asyncio.run(prepare(settings))
     app = create_app(
         settings,
-        github_transport=httpx.MockTransport(
-            FixtureGitHub("sample/browser-project").handle
-        ),
+        github_transport=httpx.MockTransport(browser_repository().handle),
         embedding_provider=FakeProvider(),
         generation_provider=BrowserProvider(),
     )

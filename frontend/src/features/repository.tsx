@@ -1,4 +1,4 @@
-import { ArrowRight, Database, FileCode2, GitBranch, GitFork, Network, Plus, RefreshCw, Search, Sparkles } from 'lucide-react'
+import { ArrowRight, BookOpen, Database, FileCode2, GitBranch, GitFork, Network, Plus, RefreshCw, Search, Sparkles } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -158,7 +158,11 @@ export function Overview({ snapshot }: { snapshot: Snapshot }) {
           <Link to={'/snapshots/' + id + '/search'}><Search size={17} />Search source<ArrowRight size={15} /></Link>
           <Link to={'/snapshots/' + id + '/graph'}><Network size={17} />Explore dependencies<ArrowRight size={15} /></Link>
           <Link to={'/snapshots/' + id + '/source'}><FileCode2 size={17} />Browse source<ArrowRight size={15} /></Link>
-          {!demo.readOnly && !snapshot.source_digest && <Link to={'/snapshots/' + id + '/answers'}><Sparkles size={17} />Ask a question<ArrowRight size={15} /></Link>}
+          {!demo.readOnly && <>
+            <Link to={'/snapshots/' + id + '/understanding'}><BookOpen size={17} />Understand the project<ArrowRight size={15} /></Link>
+            <Link to={'/snapshots/' + id + '/learning'}><BookOpen size={17} />Resume learning<ArrowRight size={15} /></Link>
+          </>}
+          {!hosted && !demo.readOnly && !snapshot.source_digest && <Link to={'/snapshots/' + id + '/answers'}><Sparkles size={17} />Ask a question<ArrowRight size={15} /></Link>}
         </div>
       </section>
     </div>
