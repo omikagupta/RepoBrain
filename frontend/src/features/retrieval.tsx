@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { hosted } from './auth'
 import { publicDemo } from '../api/pages'
 import type { FormEvent } from 'react'
@@ -11,12 +11,13 @@ import type { Answer, Mode, SearchResponse } from '../api/contracts'
 import { Busy, Empty, ErrorNotice, EvidencePanel, Heading, ModeSelect, Policies, ProvenancePanel, modes } from '../ui'
 
 interface ConversationContext { readonly questions: readonly string[]; readonly reference: string | null }
+type AnswerCitation = Answer['citations'][number]
 interface Submission { text: string; mode: Mode; limit: number; sequence: number; context?: ConversationContext }
 function useSubmission<T>(id: string, name: string, execute: (input: Submission, signal: AbortSignal) => Promise<T>) {
   const instance = useId()
   const [sequence, setSequence] = useState(0)
   const [submission, setSubmission] = useState<Submission | null>(null)
-  const [cancelled, setCancelled] = useState(false)
+  const [cancelledSubmission, setCancelledSubmission] = useState<Submission | null>(null)
   const queryClient = useQueryClient()
   const key = ['snapshot', id, name, instance, submission] as const
   const result = useQuery({
@@ -29,15 +30,15 @@ function useSubmission<T>(id: string, name: string, execute: (input: Submission,
     if (running || !text.trim() || text.includes('\0')) return false
     setSequence(sequence + 1)
     setSubmission({ text: text.trim(), mode, limit, sequence, context })
-    setCancelled(false)
+    setCancelledSubmission(null)
     return true
   }
   function cancel() {
     void queryClient.cancelQueries({ queryKey: key, exact: true })
     setSubmission(null)
-    setCancelled(true)
+    setCancelledSubmission(submission)
   }
-  return { result, running, cancelled, submission, submit, cancel }
+  return { result, running, cancelled: cancelledSubmission !== null, cancelledSubmission, submission, submit, cancel }
 }
 
 export function SearchPage({ id }: { id: string }) {
@@ -115,84 +116,170 @@ export function AnswerPage({ id }: { id: string }) {
 function Conversation({ id, clear }: { id: string; clear: () => void }) {
   const [text, setText] = useState('')
   const [mode, setMode] = useState<Mode>('graph-enhanced')
-  const [citationId, setCitationId] = useState('')
+  const [citation, setCitation] = useState<AnswerCitation | null>(null)
+  const [reference, setReference] = useState<string | null>(null)
+  const [editing, setEditing] = useState(false)
   const [history, setHistory] = useState<Answer[]>([])
+  const transcript = useRef<HTMLDivElement>(null)
+  const composer = useRef<HTMLTextAreaElement>(null)
+  const nearBottom = useRef(true)
   const request = useSubmission<Answer>(id, 'answer', (input, signal) => input.context?.questions.length
     ? api.followUp(id, input.text, input.mode, [...input.context.questions], input.context.reference, signal)
     : api.answer(id, input.text, input.mode, signal))
   const answer = request.result.data
-  const citation = answer?.citations.find((item) => item.citation_id === citationId)
+  const latest = request.submission ?? request.cancelledSubmission
+
+  useLayoutEffect(() => {
+    const el = transcript.current
+    if (el && nearBottom.current) el.scrollTop = el.scrollHeight
+  }, [history, latest, answer, request.running, request.result.isError])
+
   function send() {
-    const previous = answer ? [...history, answer].slice(-8) : history
-    const context = { questions: previous.slice(-3).map((turn) => turn.question), reference: citation?.path.slice(0, 256) ?? null }
-    if (!request.submit(text, mode, undefined, context)) return
+    if (editing && !latest) return
+    const previous = !editing && answer ? [...history, answer].slice(-8) : history
+    const questions = editing ? latest?.context?.questions ?? [] : previous.slice(-3).map((turn) => turn.question)
+    if (!request.submit(text, mode, undefined, { questions, reference })) return
     setHistory(previous)
-    setCitationId('')
+    setReference(null)
+    setEditing(false)
     setText('')
   }
+
+  function repeat() {
+    if (latest) request.submit(latest.text, latest.mode, latest.limit, latest.context)
+  }
+
+  function inspect(item: AnswerCitation) {
+    setCitation(item)
+    setReference(item.path.slice(0, 256))
+  }
+
   return <div className="page-stack">
     <Heading eyebrow="Evidence-grounded generation" title="AI answers">Ask a question about this repository and inspect the source behind each claim.</Heading>
-    <button type="button" className="self-start" onClick={() => { request.cancel(); clear() }}>New conversation</button>
-    {history.length > 0 && <section className="stack" aria-label="Conversation history">
-      {history.map((turn, index) => <details className="panel pad" key={index}>
-        <summary>You · {turn.question}</summary>
-        <h3>RepoBrain</h3>
-        {turn.status === 'insufficient_evidence' && <p>Insufficient evidence</p>}
-        {turn.claims.map((claim, claimIndex) => <p key={claimIndex}><strong>{claim.kind}</strong> · {claim.text}{' '}
-          {claim.citations.map((key) => {
-            const item = turn.citations.find((entry) => entry.citation_id === key)
-            return item && <Link key={key} to={sourceCitation(id, { path: item.path, line: item.start_line })}>{key}</Link>
-          })}
-        </p>)}
-      </details>)}
-    </section>}
-    <form className="panel pad stack" onSubmit={(e) => {
-      e.preventDefault()
-      send()
-    }}>
-      <div className="field"><label htmlFor="repository-question">Repository question</label><textarea id="repository-question" aria-describedby="question-length" required maxLength={256} value={text} placeholder="How does repository ingestion work?" onChange={(event) => setText(event.target.value)} /><small id="question-length">{text.length}/256 characters</small></div>
-      <div className="form-row"><ModeSelect mode={mode} onChange={setMode} />
-        <button className="primary" disabled={request.running || !text.trim()}><Sparkles size={16} /> Ask RepoBrain</button>
-        {request.running && <button type="button" onClick={request.cancel}><CircleStop size={16} /> Cancel answer</button>}
-      </div>
-    </form>
-    {request.running && <p>You · {request.submission?.text}</p>}
-    {answer && <div className="row" aria-label="Suggested follow-up questions">
-      {['How does it work?', 'What depends on it?', 'What should I read next?'].map((question) =>
-        <button type="button" key={question} onClick={() => setText(question)}>{question}</button>)}
-      {citation && <p>Next question can refer to <code>{citation.path}</code>.</p>}
-    </div>}
-    <div className="notice plain-note">Answers use freshly retrieved source. Check each citation before relying on a claim. A configured remote provider receives the question, any resolved topic, and selected excerpts.</div>
-    {request.running && <Busy>Generating an answer from pinned source evidence</Busy>}
-    {request.cancelled && <Empty>Browser request cancelled. Upstream computation or billing may continue.</Empty>}
-    {request.result.isError && <><ErrorNotice error={request.result.error} />
-      <button type="button" className="self-start" onClick={() => {
-        const failed = request.submission
-        if (failed) request.submit(failed.text, failed.mode, failed.limit, failed.context)
-      }}>Retry answer</button></>}
-    {answer && <section className="answer-layout" aria-label="Grounded answer">
-      <div className="panel"><div className="panel-title"><Sparkles size={17} /><h2>{answer.status === 'answered' ? 'Generated answer' : 'Insufficient evidence'}</h2></div>
-        <div className="pad stack"><p className="answer-question">{answer.question}</p>
-          {answer.claims.map((claim, index) => <div className="claim" key={index}>
-            <span className={'badge ' + claim.kind}>{claim.kind}</span><p>{claim.text}</p>
-            <div className="pills">{claim.citations.map((citation) => <button type="button" key={citation} aria-pressed={citationId === citation} className="evidence-id" onClick={() => setCitationId(citation)}>{citation}</button>)}</div>
-          </div>)}
-          {answer.limitations.length > 0 && <div><h3>Evidence limitations</h3><ul className="bullets">{answer.limitations.map((entry, index) => <li key={index}>{entry}</li>)}</ul></div>}
-          {answer.context_truncated && <p className="notice">The evidence context was truncated to fit its budget.</p>}
-          <div className="sub-divider telemetry">
-            <span>{answer.included_evidence_count}/{answer.retrieved_count} evidence chunks · {answer.evidence_bytes.toLocaleString()} bytes</span>
-            <span>Retrieval {answer.retrieval_ms.toFixed(1)} ms {answer.generation_ms != null && '· generation ' + answer.generation_ms.toFixed(1) + ' ms'}</span>
-            {answer.usage?.input_tokens != null && <span>Input tokens {answer.usage.input_tokens}</span>}
-            {answer.usage?.output_tokens != null && <span>Output tokens {answer.usage.output_tokens}</span>}
-            {answer.generator && <span>{answer.generator.provider} · {answer.generator.model}</span>}
-            <code>{answer.prompt_version}</code>
-          </div><Policies policy={answer.retrieval} />
+    <button type="button" className="self-start" onClick={() => {
+      if ((latest || history.length || text.trim()) && !window.confirm('Clear this conversation?')) return
+      request.cancel()
+      clear()
+    }}>New conversation</button>
+    <div className="answer-layout chat-workspace">
+      <div className="stack">
+        <div ref={transcript} className="chat-transcript stack" role="region" aria-label="Conversation" tabIndex={0}
+          onScroll={(event) => {
+            const el = event.currentTarget
+            nearBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 64
+          }}>
+          {!latest && !history.length && <Empty>Ask a question to start the conversation.</Empty>}
+          {history.length > 0 && <section className="stack" aria-label="Conversation history">
+            {history.map((turn, index) => <div className="stack" key={index}>
+              <UserTurn question={turn.question} />
+              <AssistantTurn answer={turn} citation={citation} onInspect={inspect} />
+            </div>)}
+          </section>}
+          {latest && <UserTurn question={latest.text} />}
+          {answer && <AssistantTurn answer={answer} citation={citation} onInspect={inspect} latest />}
+          {request.running && <Busy>Generating an answer from pinned source evidence</Busy>}
+          {request.cancelled && <Empty>Browser request cancelled. Upstream computation or billing may continue.</Empty>}
+          {request.result.isError && <ErrorNotice error={request.result.error} />}
+          {latest && !request.running && !editing && <div className="row">
+            <button type="button" onClick={repeat}>{answer ? 'Regenerate answer' : 'Retry answer'}</button>
+            <button type="button" onClick={() => {
+              setText(latest.text)
+              setMode(latest.mode)
+              setReference(latest.context?.reference ?? null)
+              setEditing(true)
+              composer.current?.focus()
+            }}>Edit latest question</button>
+          </div>}
+          {latest?.context?.questions.length ? <details>
+            <summary>Follow-up context · {latest.context.questions.length} previous questions</summary>
+            {latest.context.reference && <p>Source reference · <code>{latest.context.reference}</code></p>}
+            <ul>{latest.context.questions.map((question, index) => <li key={index}>{question}</li>)}</ul>
+          </details> : null}
         </div>
+        {answer && !editing && <div className="row" aria-label="Suggested follow-up questions">
+          {['How does it work?', 'What depends on it?', 'What should I read next?'].map((question) =>
+            <button type="button" key={question} onClick={() => { setText(question); composer.current?.focus() }}>{question}</button>)}
+        </div>}
+        <form className="panel pad stack" onSubmit={(event) => { event.preventDefault(); send() }}>
+          <div className="field">
+            <label htmlFor="repository-question">Repository question</label>
+            <textarea ref={composer} id="repository-question" aria-describedby="question-length" required maxLength={256}
+              value={text} placeholder="How does repository ingestion work?" onChange={(event) => setText(event.target.value)} />
+            <small id="question-length">{text.length}/256 characters</small>
+          </div>
+          {reference && <div className="row">
+            <span>Selected source reference · <code>{reference}</code></span>
+            <button type="button" onClick={() => setReference(null)}>Remove reference</button>
+          </div>}
+          <div className="form-row">
+            <ModeSelect mode={mode} onChange={setMode} />
+            <button className="primary" disabled={request.running || !text.trim()}>
+              <Sparkles size={16} /> {editing ? 'Resubmit question' : 'Ask RepoBrain'}
+            </button>
+            {editing && <button type="button" onClick={() => { setEditing(false); setText(''); setReference(null) }}>Cancel edit</button>}
+            {request.running && <button type="button" onClick={request.cancel}><CircleStop size={16} /> Cancel answer</button>}
+          </div>
+        </form>
+        <p className="notice plain-note">Check each citation before relying on an answer. A configured remote provider receives the question, any resolved topic, and selected source excerpts.</p>
       </div>
-      <div className="stack">{citation ? <EvidencePanel key={citationId} evidence={citation} path={citation.path} start={citation.start_line} end={citation.end_line} text={citation.text} url={citation.permalink}>
+      {citation ? <EvidencePanel key={citation.chunk_id} evidence={citation} path={citation.path} start={citation.start_line}
+        end={citation.end_line} text={citation.text} url={citation.permalink}>
         {citation.provenance && <ProvenancePanel snapshot={id} provenance={citation.provenance} />}
         <Link to={sourceCitation(id, { path: citation.path, line: citation.start_line })}>Open in Source Explorer</Link>
-      </EvidencePanel> : answer.citations.length > 0 && <section className="panel pad"><h2><FileCode2 size={17} /> Evidence inspector</h2><p className="muted">Select an evidence ID to open the canonical source.</p></section>}</div>
-    </section>}
+      </EvidencePanel> : <section className="panel pad" aria-label="Evidence inspector">
+        <h2><FileCode2 size={17} /> Evidence inspector</h2>
+        <p className="muted">Select an evidence ID to open the canonical source.</p>
+      </section>}
+    </div>
   </div>
+}
+
+function UserTurn({ question }: { question: string }) {
+  return <div className="panel pad chat-user"><strong>You</strong><p className="answer-question">{question}</p></div>
+}
+
+function AssistantTurn({ answer, citation, onInspect, latest = false }: {
+  answer: Answer; citation: AnswerCitation | null; onInspect: (item: AnswerCitation) => void; latest?: boolean
+}) {
+  const [copyStatus, setCopyStatus] = useState('')
+  async function copy() {
+    const claims = answer.claims.map((claim) => claim.kind + ' · ' + claim.text + ' [' + claim.citations.join(', ') + ']')
+    const sources = answer.citations.map((item) =>
+      item.citation_id + ' · ' + item.path + ':' + item.start_line + '–' + item.end_line + ' @ ' + item.commit_sha,
+    )
+    try {
+      await navigator.clipboard.writeText([
+        ...(claims.length ? claims : ['Insufficient evidence']), ...answer.limitations, ...sources,
+      ].join('\n'))
+      setCopyStatus('Answer copied.')
+    } catch {
+      setCopyStatus('Clipboard unavailable.')
+    }
+  }
+  return <section className="panel" aria-label={latest ? 'Grounded answer' : 'Previous answer'}>
+    <div className="panel-title"><Sparkles size={17} /><h2>{answer.status === 'answered' ? 'Generated answer' : 'Insufficient evidence'}</h2></div>
+    <div className="pad stack">
+      {answer.claims.map((claim, index) => <div className="claim" key={index}>
+        <span className={'badge ' + claim.kind}>{claim.kind}</span><p>{claim.text}</p>
+        <div className="pills">{claim.citations.map((key) => {
+          const item = answer.citations.find((entry) => entry.citation_id === key)
+          return item && <button type="button" key={key} aria-pressed={citation === item} className="evidence-id" onClick={() => onInspect(item)}>{key}</button>
+        })}</div>
+      </div>)}
+      {answer.limitations.length > 0 && <div><h3>Evidence limitations</h3><ul className="bullets">{answer.limitations.map((entry, index) => <li key={index}>{entry}</li>)}</ul></div>}
+      {answer.context_truncated && <p className="notice">The evidence context was truncated to fit its budget.</p>}
+      <div className="sub-divider telemetry">
+        <span>{modes.find((entry) => entry.id === answer.retrieval.mode)?.title ?? answer.retrieval.mode}</span>
+        <span>{answer.included_evidence_count}/{answer.retrieved_count} evidence chunks · {answer.evidence_bytes.toLocaleString()} bytes</span>
+        <span>Retrieval {answer.retrieval_ms.toFixed(1)} ms {answer.generation_ms != null && '· generation ' + answer.generation_ms.toFixed(1) + ' ms'}</span>
+        {answer.usage?.input_tokens != null && <span>Input tokens {answer.usage.input_tokens}</span>}
+        {answer.usage?.output_tokens != null && <span>Output tokens {answer.usage.output_tokens}</span>}
+        {answer.generator && <span>{answer.generator.provider} · {answer.generator.model}</span>}
+        <code>{answer.prompt_version}</code>
+      </div>
+      <Policies policy={answer.retrieval} />
+      <div className="row"><button type="button" onClick={() => { void copy() }}>Copy answer</button>
+        {copyStatus && <span role="status">{copyStatus}</span>}</div>
+    </div>
+  </section>
 }
