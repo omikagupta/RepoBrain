@@ -31,3 +31,26 @@ export function connections(edges: GraphEdge[], center: string) {
     outgoing: edges.filter((edge) => edge.source_id === center),
   }
 }
+
+export const PATH_HOPS = 2
+
+export function shortestPath(edges: GraphEdge[], from: string, to: string): GraphEdge[] | null {
+  const adjacency = new Map<string, GraphEdge[]>()
+  for (const edge of edges.slice(0, MAX_STUDIO_EDGES)) {
+    const outgoing = adjacency.get(edge.source_id) ?? []
+    outgoing.push(edge)
+    adjacency.set(edge.source_id, outgoing)
+  }
+  const seen = new Set([from])
+  const queue: { node: string; path: GraphEdge[] }[] = [{ node: from, path: [] }]
+  for (const { node, path } of queue) {
+    if (node === to) return path
+    if (path.length === PATH_HOPS) continue
+    for (const edge of adjacency.get(node) ?? []) {
+      if (seen.has(edge.target_id)) continue
+      seen.add(edge.target_id)
+      queue.push({ node: edge.target_id, path: [...path, edge] })
+    }
+  }
+  return null
+}
