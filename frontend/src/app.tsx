@@ -26,7 +26,7 @@ const items = [
   ...(!publicDemo ? [{ key: 'understanding', label: 'Project Understander', icon: BookOpen }] : []),
   ...(!publicDemo ? [{ key: 'learning', label: 'Learning', icon: BookOpen }] : []),
   { key: 'search', label: 'Code search', icon: Search },
-  { key: 'graph', label: 'Dependency graph', icon: Network },
+  { key: 'graph', label: publicDemo ? 'Dependency graph' : 'Graph Studio', icon: Network },
   { key: 'source', label: 'Source explorer', icon: FileCode2 },
   { key: 'research', label: 'Research & evaluation', icon: FlaskConical },
   { key: 'answers', label: 'AI answers', icon: Sparkles },

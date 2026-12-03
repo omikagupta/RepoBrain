@@ -5,9 +5,12 @@ import { useQueries, useQuery } from '@tanstack/react-query'
 import { Focus, Layers3, Minus, Network, Plus, RotateCcw, Search } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { api } from '../api/client'
+import { publicDemo } from '../api/pages'
 import type { Direction, GraphEdge, GraphNode, NodeKind, Relationship } from '../api/contracts'
 import { uuidPattern } from '../api/validation'
 import { Busy, Empty, ErrorNotice, EvidencePanel, Heading } from '../ui'
+import { connections, studioNeighborhood } from './graphStudio'
+import { sourceCitation } from './learningPath'
 
 const kinds: NodeKind[] = ['module', 'class', 'function', 'method']
 const relationships: Relationship[] = ['CONTAINS', 'IMPORTS', 'IMPORTS_SYMBOL']
@@ -30,12 +33,17 @@ function Canvas({ nodes, edges, center, nodeHighlights, edgeHighlights, onSelect
   const instance = useRef<Core | null>(null)
   const selection = useRef(onSelect)
   useEffect(() => { selection.current = onSelect }, [onSelect])
+  const neighbors = useMemo(() => new Set(edges.flatMap((edge) =>
+    edge.source_id === center ? [edge.target_id] : edge.target_id === center ? [edge.source_id] : [],
+  )), [edges, center])
   const elements = useMemo<ElementDefinition[]>(() => [
     ...nodes.map((node) => ({ data: { id: node.id, label: nodes.length > 10 && node.id !== center ? node.qualified_name.split('.').at(-1) : node.qualified_name, color: palette[node.kind] },
-      classes: (node.id === center ? 'center ' : '') + (nodeHighlights.includes(node.id) ? 'highlight' : '') })),
+      classes: [node.kind, node.id === center ? 'center' : neighbors.has(node.id) ? 'neighbor' : '',
+        nodeHighlights.includes(node.id) ? 'highlight' : ''].join(' ') })),
     ...edges.map((edge) => ({ data: { id: edge.id, source: edge.source_id, target: edge.target_id, label: edge.relationship },
-      classes: edgeHighlights.includes(edge.id) ? 'highlight' : '' })),
-  ], [nodes, edges, center, nodeHighlights, edgeHighlights])
+      classes: [edge.relationship, edgeHighlights.includes(edge.id) ? 'highlight' : '',
+        edge.source_id === center || edge.target_id === center ? 'incident' : ''].join(' ') })),
+  ], [nodes, edges, center, neighbors, nodeHighlights, edgeHighlights])
   function layout() {
     instance.current?.layout(neighborhoodLayout(nodes.length, center)).run()
   }
@@ -54,6 +62,13 @@ function Canvas({ nodes, edges, center, nodeHighlights, edgeHighlights, onSelect
           'text-valign': 'bottom', 'text-margin-y': 7, 'text-wrap': 'wrap', 'text-max-width': '130px' } },
         { selector: 'edge', style: { width: 1.5, 'line-color': '#8C806D', 'target-arrow-color': '#8C806D',
           'target-arrow-shape': 'triangle', 'curve-style': 'bezier' } },
+        { selector: 'node.class', style: { shape: 'diamond' } },
+        { selector: 'node.function', style: { shape: 'ellipse' } },
+        { selector: 'node.method', style: { shape: 'hexagon' } },
+        { selector: 'edge.IMPORTS', style: { 'line-style': 'dashed' } },
+        { selector: 'edge.IMPORTS_SYMBOL', style: { 'line-style': 'dotted' } },
+        { selector: 'node.neighbor', style: { 'border-color': '#8C806D', 'border-width': 2 } },
+        { selector: 'edge.incident', style: { width: 2.5 } },
         { selector: 'node.center, node.highlight', style: { 'border-color': '#B97E59', 'border-width': 3 } },
         { selector: 'edge.highlight', style: { 'line-color': '#B97E59', 'target-arrow-color': '#B97E59', width: 3 } },
       ],
@@ -91,6 +106,7 @@ export function GraphPage({ id }: { id: string }) {
   const [params, setParams] = useSearchParams()
   const center = params.get('node') ?? ''
   const depth = params.get('depth') === '2' ? 2 : 1
+  const collapsed = params.get('depth') === '0'
   const highlights = useMemo(() => ({
     nodes: params.getAll('highlight-node').filter((item) => uuidPattern.test(item)).slice(0, 3),
     edges: params.getAll('highlight-edge').filter((item) => uuidPattern.test(item)).slice(0, 2),
@@ -119,7 +135,7 @@ export function GraphPage({ id }: { id: string }) {
     queries: highlights.nodes.filter((node) => node !== center).map((node) => ({
       queryKey: ['snapshot', id, 'provenance-neighborhood', node],
       queryFn: ({ signal }: { signal: AbortSignal }) => api.neighborhood(id, node, 'outgoing', 1, [], signal),
-      enabled: !!ready.data?.graph_analyzed,
+      enabled: !collapsed && !!ready.data?.graph_analyzed,
     })),
     combine: (results) => ({
       nodes: results.flatMap((item) => item.data?.nodes ?? []),
@@ -130,24 +146,39 @@ export function GraphPage({ id }: { id: string }) {
   const mainEdges = query.data?.edges ?? emptyEdges
   const selected = mainNodes.find((node) => node.id === center)
   const { nodes: extras, edges: pathEdges } = pathNodes
-  const displayNodes = useMemo(() => Array.from(new Map([...mainNodes, ...extras.filter((node) => highlights.nodes.includes(node.id))].map((node) => [node.id, node])).values()), [mainNodes, extras, highlights.nodes])
-  const displayEdges = useMemo(() => Array.from(new Map([...mainEdges, ...pathEdges.filter((edge) => highlights.edges.includes(edge.id))]
-    .filter((edge) => displayNodes.some((node) => node.id === edge.source_id) && displayNodes.some((node) => node.id === edge.target_id))
-    .map((edge) => [edge.id, edge])).values()), [mainEdges, pathEdges, highlights.edges, displayNodes])
+  const display = useMemo(() => studioNeighborhood(
+    [...extras.filter((node) => highlights.nodes.includes(node.id)), ...mainNodes],
+    [...pathEdges.filter((edge) => highlights.edges.includes(edge.id)), ...mainEdges],
+    center, collapsed,
+  ), [mainNodes, mainEdges, extras, pathEdges, highlights, center, collapsed])
+  const { nodes: displayNodes, edges: displayEdges } = display
   const source = useQuery({
     queryKey: ['snapshot', id, 'source', selected?.id],
     queryFn: ({ signal }) => api.source(id, selected!.path, selected!.start_line,
       selected!.start_line == null ? null : Math.min(selected!.end_line ?? selected!.start_line + 199, selected!.start_line + 199), signal),
     enabled: inspect && !!selected,
   })
-  function select(node: string, newDepth = depth) {
+  function select(node: string, newDepth: 0 | 1 | 2 = depth) {
     setInspect(false)
     const next = new URLSearchParams(params)
     next.set('node', node)
     next.set('depth', String(newDepth))
     setParams(next)
   }
-  return <div className="page-stack"><Heading eyebrow="Code relationships" title="Dependency graph">Browse stored nodes and expand a bounded, directed neighborhood.</Heading>
+  function reset() {
+    setParams({})
+    setInspect(false)
+    setDirection('both')
+    setRelationship('')
+    setKind('')
+    setName('')
+    setPath('')
+    setFilter({ kind: '', name: '', path: '' })
+    setCursors([null])
+  }
+  const nodeById = new Map(displayNodes.map((node) => [node.id, node]))
+  const direct = connections(displayEdges, center)
+  return <div className="page-stack"><Heading eyebrow="Code relationships" title={publicDemo ? 'Dependency graph' : 'Graph Studio'}>Browse stored nodes and expand a bounded, directed neighborhood.</Heading>
     {ready.isPending && <Busy>Checking graph readiness</Busy>}
     {ready.isError && <ErrorNotice error={ready.error} />}
     {ready.data && !ready.data.graph_analyzed && <Empty>Analyze this snapshot from the repository workspace before using the graph.</Empty>}
@@ -169,27 +200,48 @@ export function GraphPage({ id }: { id: string }) {
         <div className="panel-title"><Network size={17} /><h2>Neighborhood</h2></div>
         <div className="graph-options">
           <label className="field">Direction<select value={direction} onChange={(e) => setDirection(directions.find((item) => item === e.target.value) ?? 'both')}>{directions.map((item) => <option key={item} value={item}>{item === 'both' ? 'Bidirectional' : item}</option>)}</select></label>
-          <label className="field">Depth<select disabled={!center} value={depth} onChange={(e) => select(center, e.target.value === '2' ? 2 : 1)}><option value={1}>1 hop</option><option value={2}>2 hops</option></select></label>
+          <label className="field">Depth<select disabled={!center} value={collapsed ? 0 : depth} onChange={(e) => select(center, e.target.value === '2' ? 2 : e.target.value === '0' ? 0 : 1)}><option value={0}>Selected node only</option><option value={1}>1 hop</option><option value={2}>2 hops</option></select></label>
           <label className="field">Relationship<select value={relationship} onChange={(e) => setRelationship(relationships.find((item) => item === e.target.value) ?? '')}><option value="">All relationships</option>{relationships.map((item) => <option key={item}>{item}</option>)}</select></label>
+        </div>
+        <div className="pad row">
+          <button type="button" disabled={!selected || (!collapsed && depth === 2)} onClick={() => select(center, collapsed ? 1 : 2)}>Expand neighborhood</button>
+          <button type="button" disabled={!selected || collapsed} onClick={() => select(center, 0)}>Collapse neighborhood</button>
+          <button type="button" onClick={reset}><RotateCcw size={15} /> Reset exploration</button>
         </div>
         {!center && <Empty>Choose a node to load its neighborhood.</Empty>}
         {center && !uuidPattern.test(center) && <Empty>This node link has an invalid UUID.</Empty>}
         {query.isFetching && <Busy>Loading neighborhood</Busy>}
         {query.isError && <ErrorNotice error={query.error} />}
         {query.data && <>
-          {query.data.truncated && <p role="status" className="notice">The server truncated this neighborhood. Narrow the direction, depth, or relationship.</p>}
-          {highlights.edges.some((edge) => !displayEdges.some((item) => item.id === edge)) && <p className="notice">Some provenance edges are outside the loaded neighborhoods.</p>}
+          {query.data.truncated && !collapsed && <p role="status" className="notice">The server truncated this neighborhood. Narrow the direction, depth, or relationship.</p>}
+          {display.truncated && <p role="status" className="notice">The canvas reached its display limit. Narrow the neighborhood to see more detail.</p>}
+          {!collapsed && highlights.edges.some((edge) => !displayEdges.some((item) => item.id === edge)) && <p className="notice">Some provenance edges are outside the loaded neighborhoods.</p>}
           <Canvas nodes={displayNodes} edges={displayEdges} center={center} nodeHighlights={highlights.nodes} edgeHighlights={highlights.edges} onSelect={select} />
-          <div className="legend">{kinds.map((item) => <span key={item}><i style={{ background: palette[item] }} />{item}</span>)}<span>→ Stored edge direction</span></div>
-          <section className="pad sub-divider">
+          <div className="legend">{kinds.map((item) => <span key={item}><i data-kind={item} style={{ background: palette[item] }} />{item}</span>)}
+            <span>Solid · Contains</span><span>Dashed · Imports</span><span>Dotted · Imports symbol</span>
+            <span>→ Static direction. Runtime calls and inferred edges are outside this graph.</span>
+          </div>
+          <section className="pad sub-divider stack" aria-label="Selected node inspector">
             {selected && <div className="selected-node"><div><h3>{selected.qualified_name}</h3><p className="muted">{selected.kind}{selected.is_async ? ' · async' : ''} · <code>{selected.path}{selected.start_line != null ? ':' + selected.start_line : ''}</code></p></div>
               <div className="row"><button type="button" aria-expanded={inspect} onClick={() => setInspect(!inspect)}>{inspect ? 'Hide source' : 'Inspect source'}</button>
-                <Link className="button quiet" to={'/snapshots/' + id + '/source?' + new URLSearchParams({ path: selected.path, line: String(selected.start_line ?? 1) })}>Open file</Link></div>
+                <Link className="button quiet" to={sourceCitation(id, { path: selected.path, line: selected.start_line ?? 1 })}>Open file</Link></div>
             </div>}
+            {selected && (['incoming', 'outgoing'] as const).map((side) => <div key={side}>
+              <h4>{side === 'incoming' ? 'Incoming relationships' : 'Outgoing relationships'}</h4>
+              {direct[side].length ? <ul className="studio-connections">{direct[side].map((edge) => {
+                const other = nodeById.get(side === 'incoming' ? edge.source_id : edge.target_id)
+                const origin = nodeById.get(edge.source_id)
+                return <li key={edge.id}>
+                  {other && <button type="button" className="quiet" onClick={() => select(other.id)}>{other.qualified_name}</button>}
+                  {' · '}{edge.relationship}
+                  {origin && edge.line != null && <> · <Link className="commit-link" to={sourceCitation(id, { path: origin.path, line: edge.line })}><code>{origin.path}:{edge.line}</code></Link></>}
+                </li>
+              })}</ul> : <p className="muted">No {side} relationships in this view.</p>}
+            </div>)}
             <details className="text-graph"><summary>Text view · {displayNodes.length} nodes, {displayEdges.length} relationships</summary>
               <ul className="pills">{displayNodes.map((node) => <li key={node.id}><button onClick={() => select(node.id)}>{node.qualified_name}</button></li>)}</ul>
               <ul className="edge-list">{displayEdges.map((edge) => <li key={edge.id} className={highlights.edges.includes(edge.id) ? 'marked' : ''}>
-                <span>{displayNodes.find((node) => node.id === edge.source_id)?.qualified_name}</span><strong>{edge.relationship} →</strong><span>{displayNodes.find((node) => node.id === edge.target_id)?.qualified_name}</span>
+                <span>{nodeById.get(edge.source_id)?.qualified_name}</span><strong>{edge.relationship} →</strong><span>{nodeById.get(edge.target_id)?.qualified_name}</span>
               </li>)}</ul>
             </details>
           </section>

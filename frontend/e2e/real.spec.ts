@@ -92,12 +92,16 @@ test('production frontend through real FastAPI and PostgreSQL', async ({ page })
   await expect(page.getByRole('region', { name: 'Search results' })).toContainText('reader.py')
   await capture(page, 'search')
 
-  await page.getByRole('link', { name: 'Dependency graph' }).click()
+  await page.getByRole('link', { name: 'Graph Studio' }).click()
   await page.getByRole('button', { name: /app\s*app\.py/ }).click()
   await page.getByText(/Text view/).click()
   await expect(page.locator('.edge-list')).toContainText('IMPORTS')
   await expect(page.locator('.graph-canvas canvas').first()).toBeVisible()
   await capture(page, 'graph')
+  const inspector = page.getByRole('region', { name: 'Selected node inspector' })
+  await expect(inspector.getByRole('heading', { name: 'Outgoing relationships' })).toBeVisible()
+  await inspector.getByRole('link', { name: 'Open file' }).click()
+  await expect(page.getByRole('region', { name: 'Evidence inspector' })).toContainText('read_file')
 
   await page.getByRole('link', { name: 'Learning', exact: true }).click()
   await page.getByRole('link', { name: 'Next lesson' }).click()
@@ -130,7 +134,7 @@ test('production frontend through real FastAPI and PostgreSQL', async ({ page })
   await capture(page, 'answer')
 
   await page.setViewportSize({ width: 390, height: 844 })
-  for (const tab of ['Overview', 'Dependency graph', 'AI answers', 'Code search']) {
+  for (const tab of ['Overview', 'Graph Studio', 'AI answers', 'Code search']) {
     await page.getByRole('navigation', { name: 'Workspace' }).getByRole('link', { name: tab, exact: true }).click()
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
