@@ -214,6 +214,17 @@ async def test_hosted_ownership_and_ingestion_race(
             created = await client.post(chats, headers=alice)
             assert created.status_code == 201, created.text
             chat = chats + "/" + created.json()["id"]
+            turn = {
+                "snapshot_id": str(snapshot),
+                "question": "Explain this",
+                "retrieval_mode": "lexical",
+                "previous_questions": [],
+                "request_id": str(uuid4()),
+                "revision": 0,
+            }
+            response = await client.post(chat + "/turns", headers=alice, json=turn)
+            assert response.status_code == 503
+            assert response.json()["error"]["code"] == "generation_unavailable"
             for response in (
                 await client.get(chat, headers=bob),
                 await client.delete(chat, headers=bob),
