@@ -173,7 +173,7 @@ test('production frontend through real FastAPI and PostgreSQL', async ({ page })
 
   await page.getByRole('link', { name: 'Project Understander' }).click()
   await page.getByRole('button', { name: 'Generate AI Explanation' }).click()
-  const explanation = page.getByRole('region', { name: 'AI explanation' })
+  const explanation = page.getByRole('region', { name: 'AI-generated explanation' })
   await expect(explanation).toContainText('The entry module imports read_file from reader.')
   await explanation.getByRole('link', { name: /^app\.py:/ }).click()
   await expect(page.getByRole('region', { name: 'Evidence inspector' })).toContainText('read_file')

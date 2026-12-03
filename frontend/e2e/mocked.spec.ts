@@ -11,7 +11,7 @@ test.beforeEach(async ({ page }) => {
     state: 'completed', file_count: 1, error: null,
   } }))
   await page.route('**/readiness', (route) => route.fulfill({ json: {
-    ...identity, graph_analyzed: false, lexical_version: null, vector_version: null,
+    ...identity, graph_analyzed: false, lexical_version: null, vector_version: null, generation_configured: true,
   } }))
 })
 
@@ -171,4 +171,39 @@ test('shows an empty graph without offering neighborhood expansion', async ({ pa
   await expect(page.getByText('No nodes matched these filters.')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Expand neighborhood' })).toBeDisabled()
   await expect(page.locator('.graph-canvas')).toHaveCount(0)
+})
+
+
+test('static understanding stays visible across unavailable and failed generation', async ({ page }) => {
+  let configured = false
+  let attempts = 0
+  await page.route('**/readiness', (route) => route.fulfill({ json: {
+    ...identity, graph_analyzed: true, lexical_version: 'fixture', vector_version: null,
+    generation_configured: configured,
+  } }))
+  await page.route('**/api/v1/snapshots/*/understanding', (route) => route.fulfill({ json: {
+    ...identity, files: [], file_count: 0, node_count: 0, edge_count: 0, diagnostics: 0,
+    symbols: [], relationships: [], entry_candidates: [], imports: [], descriptions: [], sampled_files: 0,
+  } }))
+  await page.route('**/api/v1/snapshots/*/understanding/explanation', (route) => {
+    attempts += 1
+    return route.fulfill({ status: attempts === 1 ? 504 : 502, json: { error: {
+      code: attempts === 1 ? 'generation_timeout' : 'invalid_generation_output',
+      request_id: 'ai-fixture',
+    } } })
+  })
+  await page.goto('/snapshots/' + id + '/understanding')
+  await expect(page.getByRole('heading', { name: 'Project purpose' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Generate AI Explanation' })).toHaveCount(0)
+  expect(attempts).toBe(0)
+  configured = true
+  await page.reload()
+  await page.getByRole('button', { name: 'Generate AI Explanation' }).click()
+  await expect(page.getByRole('alert')).toContainText('ran out of time')
+  await expect(page.getByRole('alert')).toContainText('ai-fixture')
+  expect(attempts).toBe(1)
+  await page.getByRole('button', { name: 'Retry AI Explanation' }).click()
+  await expect(page.getByRole('alert')).toContainText('failed format or citation validation')
+  await expect(page.getByRole('heading', { name: 'Project purpose' })).toBeVisible()
+  expect(attempts).toBe(2)
 })

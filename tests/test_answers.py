@@ -618,6 +618,36 @@ async def test_all_modes_and_canonical_citations(migrated_database: Settings) ->
                 reopened["turns"][0]["request"]["previous_questions"]
                 == follow_up["previous_questions"]
             )
+            readiness_url = sessions_url.removesuffix("/sessions") + "/readiness"
+            ready = (await api.get(readiness_url)).json()
+            assert ready["generation_configured"] is True
+            assert (await api.get(readiness_url, headers=demo)).json()[
+                "generation_configured"
+            ] is False
+            for output in [
+                "not JSON",
+                json.dumps(
+                    {
+                        "status": "answered",
+                        "claims": [{**CLAIM, "citations": ["E12"]}],
+                        "limitations": [],
+                    }
+                ),
+            ]:
+                provider.output = output
+                rejected = await api.post(
+                    chat + "/turns",
+                    json={
+                        **first_turn,
+                        "request_id": str(uuid4()),
+                        "revision": 1,
+                        "replace_latest": True,
+                    },
+                )
+                assert rejected.status_code == 502, rejected.text
+                assert rejected.json()["error"]["code"] == "invalid_generation_output"
+                assert (await api.get(chat)).json() == reopened
+            provider.output = None
             replacement, pin = await asyncio.gather(
                 api.post(
                     chat + "/turns",

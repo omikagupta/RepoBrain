@@ -35,7 +35,7 @@ export const pages = {
     return { ...snapshot, state: 'completed' as const, file_count: Object.keys(files).length, error: null }
   },
   async readiness(id: string, signal?: AbortSignal): Promise<Readiness> {
-    return { ...(await load(id, signal)).snapshot, graph_analyzed: true, lexical_version: policy, vector_version: null }
+    return { ...(await load(id, signal)).snapshot, graph_analyzed: true, lexical_version: policy, vector_version: null, generation_configured: false }
   },
   async summary(id: string, signal?: AbortSignal) { return (await load(id, signal)).summary },
   async nodes(id: string, filters: { kind: string; name: string; path: string; cursor: string | null }, signal?: AbortSignal): Promise<NodePage> {

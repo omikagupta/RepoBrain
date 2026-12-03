@@ -119,6 +119,14 @@ function SnapshotRoute() {
   const approved = !demo.readOnly || demo.snapshots.some((entry) => entry.snapshot_id === snapshotId)
   const snapshot = useSnapshot(snapshotId, approved)
   const record = snapshot.data
+  const aiPage = ['understanding', 'learning', 'search', 'graph', 'answers'].includes(page)
+  const eligible = !hosted && !publicDemo && !demo.readOnly && record?.state === 'completed' && !record.source_digest
+  const capability = useQuery({
+    queryKey: ['snapshot', snapshotId, 'readiness'],
+    queryFn: ({ signal }) => api.readiness(snapshotId, signal),
+    enabled: eligible && aiPage,
+  })
+  const canGenerate = eligible && capability.data?.generation_configured === true
   if (!uuidPattern.test(snapshotId)) return <Shell><Empty>This snapshot link has an invalid UUID.</Empty></Shell>
   if (!approved) return <Shell>{demo.loading ? <Busy>Loading snapshots</Busy> : demo.error
     ? <ErrorNotice error={demo.error} />
@@ -133,13 +141,13 @@ function SnapshotRoute() {
     {record && page === 'overview' && <Overview key={snapshotId} snapshot={record} />}
     {record && !['overview', 'repository', 'research'].includes(page) && (record.state !== 'completed'
       ? <Empty>Ingestion must complete before opening this workspace.</Empty>
-      : page === 'understanding' ? demo.readOnly ? <Empty>Project Understander is unavailable in this demo.</Empty> : <Understander key={snapshotId} id={snapshotId} />
-      : page === 'learning' ? demo.readOnly || publicDemo ? <Empty>Learning is unavailable in this demo.</Empty> : <Learning key={snapshotId} id={snapshotId} />
-      : page === 'search' ? <SearchPage key={snapshotId} id={snapshotId} canDraft={!hosted && !demo.readOnly && !record.source_digest} /> : page === 'source' ? <SourcePage key={snapshotId} id={snapshotId} /> : page === 'answers'
+      : page === 'understanding' ? demo.readOnly ? <Empty>Project Understander is unavailable in this demo.</Empty> : <Understander key={snapshotId} id={snapshotId} canGenerate={canGenerate} />
+      : page === 'learning' ? demo.readOnly || publicDemo ? <Empty>Learning is unavailable in this demo.</Empty> : <Learning key={snapshotId} id={snapshotId} canGenerate={canGenerate} />
+      : page === 'search' ? <SearchPage key={snapshotId} id={snapshotId} canDraft={canGenerate} /> : page === 'source' ? <SourcePage key={snapshotId} id={snapshotId} /> : page === 'answers'
         ? demo.readOnly || ((hosted || record.source_digest) && !new URLSearchParams(location.search).has('session'))
           ? <Empty>AI answers are unavailable in this workspace.</Empty>
-          : <SavedAnswers key={snapshotId} id={snapshotId} repository={record.repository} revision={record.source_digest ?? record.commit_sha} generationDisabled={hosted || !!record.source_digest} />
-        : <Suspense fallback={<Busy>Loading dependency explorer</Busy>}><GraphPage key={snapshotId} id={snapshotId} canDraft={!hosted && !demo.readOnly && !record.source_digest} /></Suspense>)}
+          : <SavedAnswers key={snapshotId} id={snapshotId} repository={record.repository} revision={record.source_digest ?? record.commit_sha} generationDisabled={!canGenerate} />
+        : <Suspense fallback={<Busy>Loading dependency explorer</Busy>}><GraphPage key={snapshotId} id={snapshotId} canDraft={canGenerate} /></Suspense>)}
   </Shell>
 }
 function Home() {
