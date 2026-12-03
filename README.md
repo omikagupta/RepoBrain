@@ -1,16 +1,29 @@
 # RepoBrain
 
-RepoBrain is a research-oriented code intelligence workspace for exploring
-public Python repositories at immutable Git commits. Search source, follow
-dependency edges, and inspect the exact lines behind generated citations.
+RepoBrain helps developers answer a practical question when they inherit a
+Python codebase: where should I start reading, and which source supports
+what I think the code does?
+
+**[Launch the public educational demo](https://omikagupta.github.io/RepoBrain/)** ·
+[Run the full workspace locally](#run-the-repobrain-workspace) ·
+[Read the benchmark](docs/research-report.md)
+
+The public demo runs in the browser on an approved, commit-pinned Tomli
+snapshot. It includes lexical search, dependency exploration, source
+browsing, and research results. The full local workspace adds repository
+import, preparation jobs, guided learning, and saved AI conversations.
 
 ```mermaid
 flowchart LR
-    GitHub --> Ingestion
-    Ingestion --> PostgreSQL
-    PostgreSQL --> Retrieval
-    Retrieval --> FastAPI
-    FastAPI --> React
+    Public["Public Pages demo"] --> Bundle["Approved Tomli bundle"]
+    Workspace["React workbench"] --> API["FastAPI"]
+    API --> Worker["Bounded ingestion and AST analysis"]
+    Worker --> DB["PostgreSQL + pgvector"]
+    API --> Retrieval["Lexical, vector, RRF, graph-enhanced"]
+    Retrieval --> DB
+    Retrieval --> Answer["Evidence validation"]
+    Answer --> Provider["Optional generation provider"]
+    Answer --> API
 ```
 
 Start with the [local workspace setup](#run-the-repobrain-workspace), follow
@@ -25,14 +38,17 @@ local verification results and live-provider approval gates.
 ![RepoBrain snapshot overview with graph and index readiness](docs/screenshots/overview.png)
 
 [Code search](docs/screenshots/search.png) ·
-[Dependency explorer](docs/screenshots/graph.png) ·
+[Graph Studio](docs/screenshots/graph.png) ·
 [Dependency explorer in dark mode](docs/screenshots/graph-dark.png) ·
 [Source explorer](docs/screenshots/source.png) ·
 [Research and evaluation](docs/screenshots/research.png) ·
 [Mobile overview](docs/screenshots/mobile-overview.png)
 
-These screenshots show the production frontend with the prepared
-`hukkin/tomli` snapshot in the loopback-only read-only demo.
+The overview, search, graph and source screenshots show a prepared
+`hukkin/tomli` snapshot. The [cited answer screenshot](docs/screenshots/answer.png)
+comes from a separate local demonstration. See the [demo script](docs/demo-script.md)
+for a repeatable fixture run and the [technical interview guide](docs/interview-guide.md)
+for design decisions and trade-offs.
 
 ## Explore a snapshot
 
@@ -46,6 +62,13 @@ chunks by cosine similarity. Hybrid search combines the two rankings with
 reciprocal rank fusion. Graph-enhanced search adds bounded dependency
 expansion and reports the path that contributed each result. The local
 operator profile can also generate cited answers when a provider is configured.
+
+- **Project Understander and Learning** present static findings, cite source,
+  and save lesson progress and bookmarks in the full workspace.
+- **Graph Studio** browses bounded static neighborhoods and directed paths.
+  It can export a visible view as PNG, SVG, or JSON.
+- **AI Conversations** save validated turns in PostgreSQL. Search, pin,
+  archive, and export saved sessions from the conversation library.
 
 ## What the benchmark found
 
@@ -65,14 +88,29 @@ and read-only routes. The proposed hosted beta is lexical-first with graph and
 source browsing. Hosted vector retrieval and AI generation are disabled.
 Public deployment remains pending live-provider and gateway verification.
 
-The separate [GitHub Pages educational demo](docs/pages-demo.md) uses a
-bundled public snapshot and browser-side lexical search. It can be reviewed
-and published independently of the hosted backend.
+The [GitHub Pages educational demo](https://omikagupta.github.io/RepoBrain/)
+is the public release at **₹0/month in infrastructure charges**. Run the
+full application on loopback with Docker. Public full-stack hosting remains
+blocked until live origin protection, provider access and recovery checks
+pass. See the [hosting decision](docs/portfolio-launch.md).
 
 RepoBrain provides a Python 3.12 FastAPI backend and PostgreSQL persistence
 for repositories, commit snapshots, and source files. The source is under
 `src/repobrain`.
 See the [architecture overview](docs/architecture.md) for the current design and roadmap.
+
+**Stack.** React, TypeScript, Vite and Cytoscape.js in the browser. FastAPI,
+SQLAlchemy, asyncpg and Alembic on the backend. PostgreSQL with pgvector and
+an optional pinned ONNX embedding model. Docker Compose and GitHub Actions
+support local runs and verification.
+
+**Security and privacy.** Imports are treated as data and never executed.
+The hosted profile enforces workspace ownership and disables ZIP imports
+and AI generation. Private ZIP source stays in its local workspace and is
+excluded from public demo exports and generation. A configured generation
+provider for public snapshots receives the question and selected excerpts.
+Structural citation validation binds citations to supplied evidence.
+Readers still need to verify that the evidence supports each claim.
 
 ## Set up in Windows PowerShell
 
@@ -596,9 +634,11 @@ Open [the workspace](http://127.0.0.1:8080). Override its loopback port with
 embedding files as described above and add `-f compose.vector.yaml` to the
 startup command. Set generation configuration on the backend only.
 
-Import a public `owner/name` with an optional branch, tag, or SHA. Reopen a
-snapshot by UUID or from this browser's recent snapshots. The repository page
-shows the exact CLI commands for graph and index preparation after ingestion.
+From the project dashboard, import a public GitHub repository with an optional
+branch, tag, or SHA. Open the prepared project in the workbench. For snapshots
+ingested through the standalone repository screen, follow its CLI instructions
+for graph and index preparation. Reopen a snapshot by UUID or from the
+browser's recent snapshots.
 Overview reports the persisted graph and index markers. Refresh after
 preparing a snapshot. Index markers do not probe model availability.
 
