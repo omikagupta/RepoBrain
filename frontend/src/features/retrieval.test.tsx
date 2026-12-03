@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { expect, it, vi } from 'vitest'
@@ -26,6 +26,7 @@ function mount(page: React.ReactNode) {
 it('uses the selected citation immediately and clears context for a new conversation', async () => {
   const first = vi.spyOn(api, 'answer').mockResolvedValue(answer)
   const followUp = vi.spyOn(api, 'followUp').mockResolvedValue({ ...answer, question: 'How does it work?' })
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true)
   try {
     const user = userEvent.setup()
     mount(<AnswerPage id="id" />)
@@ -37,12 +38,54 @@ it('uses the selected citation immediately and clears context for a new conversa
     expect(await screen.findByText('How does it work?', { selector: '.answer-question' })).toBeVisible()
     expect(followUp).toHaveBeenCalledExactlyOnceWith('id', 'How does it work?', 'graph-enhanced', ['read_file'], 'reader.py', expect.any(AbortSignal))
     await user.click(screen.getByRole('button', { name: 'New conversation' }))
+    expect(screen.getByRole('region', { name: 'Conversation history' })).toBeVisible()
+    await user.click(screen.getByRole('button', { name: 'New conversation' }))
     await user.type(screen.getByLabelText('Repository question'), 'Explain parse')
     await user.click(screen.getByRole('button', { name: 'Ask RepoBrain' }))
     expect(await screen.findByRole('heading', { name: 'Generated answer' })).toBeVisible()
     expect(first).toHaveBeenLastCalledWith('id', 'Explain parse', 'graph-enhanced', expect.any(AbortSignal))
     expect(followUp).toHaveBeenCalledTimes(1)
     expect(screen.queryByRole('region', { name: 'Conversation history' })).toBeNull()
+  } finally { first.mockRestore(); followUp.mockRestore(); confirm.mockRestore() }
+})
+
+it('regenerates and edits the latest turn without appending it and resolves historical citations', async () => {
+  const first = vi.spyOn(api, 'answer').mockResolvedValue(answer)
+  const followUp = vi.spyOn(api, 'followUp').mockImplementation(async (_id, question) => ({
+    ...answer, question, citations: [{ ...answer.citations[0], path: 'latest.py' }],
+  }))
+  try {
+    const user = userEvent.setup()
+    const client = new QueryClient()
+    const page = (id: string) => <QueryClientProvider client={client}><MemoryRouter><AnswerPage id={id} /></MemoryRouter></QueryClientProvider>
+    const view = render(page('id'))
+    const input = screen.getByLabelText('Repository question')
+    await user.type(input, 'read_file')
+    await user.click(screen.getByRole('button', { name: 'Ask RepoBrain' }))
+    await user.click(await screen.findByRole('button', { name: 'E1' }))
+    await user.click(screen.getByRole('button', { name: 'How does it work?' }))
+    await user.selectOptions(screen.getByLabelText('Retrieval mode'), 'hybrid')
+    await user.click(screen.getByRole('button', { name: 'Ask RepoBrain' }))
+    await screen.findByRole('button', { name: 'Regenerate answer' })
+    const historical = screen.getByRole('region', { name: 'Conversation history' })
+    await user.click(within(historical).getByRole('button', { name: 'E1' }))
+    expect(screen.getByRole('link', { name: 'Open in Source Explorer' })).toHaveAttribute('href', '/snapshots/id/source?path=reader.py&line=1')
+    await user.click(screen.getByRole('button', { name: 'Remove reference' }))
+    await user.selectOptions(screen.getByLabelText('Retrieval mode'), 'vector')
+    await user.click(screen.getByRole('button', { name: 'Regenerate answer' }))
+    expect(followUp).toHaveBeenLastCalledWith('id', 'How does it work?', 'hybrid', ['read_file'], 'reader.py', expect.any(AbortSignal))
+    await user.click(await screen.findByRole('button', { name: 'Edit latest question' }))
+    await user.clear(input)
+    await user.type(input, 'Where is it called?')
+    await user.click(screen.getByRole('button', { name: 'Remove reference' }))
+    await user.click(screen.getByRole('button', { name: 'Resubmit question' }))
+    expect(followUp).toHaveBeenLastCalledWith('id', 'Where is it called?', 'hybrid', ['read_file'], null, expect.any(AbortSignal))
+    expect(within(historical).getAllByRole('region', { name: 'Previous answer' })).toHaveLength(1)
+    view.rerender(page('other'))
+    expect(screen.queryByRole('region', { name: 'Conversation history' })).toBeNull()
+    await user.type(screen.getByLabelText('Repository question'), 'Explain parser')
+    await user.click(screen.getByRole('button', { name: 'Ask RepoBrain' }))
+    expect(first).toHaveBeenLastCalledWith('other', 'Explain parser', 'graph-enhanced', expect.any(AbortSignal))
   } finally { first.mockRestore(); followUp.mockRestore() }
 })
 

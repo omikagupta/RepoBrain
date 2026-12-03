@@ -153,7 +153,10 @@ test('production frontend through real FastAPI and PostgreSQL', async ({ page })
     snapshot_id: id, question: 'How does it work?', previous_questions: ['read_file'], reference: 'app.py',
   })
   await expect(page.getByRole('region', { name: 'Conversation history' })).toContainText('read_file')
-  await expect(page.getByText('Deterministic test demonstration.', { exact: true })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Grounded answer' }).getByText('Deterministic test demonstration.', { exact: true })).toBeVisible()
+  await page.getByRole('region', { name: 'Conversation history' }).getByRole('button', { name: /^E\d+$/ }).click()
+  await expect(evidence.getByRole('link', { name: 'Open in Source Explorer' })).toHaveAttribute('href', /\/source\?path=app\.py&line=1/)
+  page.once('dialog', (dialog) => dialog.accept())
   await page.getByRole('button', { name: 'New conversation' }).click()
   await expect(page.getByRole('region', { name: 'Conversation history' })).toHaveCount(0)
 
