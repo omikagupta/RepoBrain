@@ -146,6 +146,16 @@ test('production frontend through real FastAPI and PostgreSQL', async ({ page })
   await expect(evidence).toContainText('read_file')
   await expect(evidence.getByRole('link', { name: 'GitHub' })).toHaveAttribute('href', /https:\/\/github\.com\/sample\/.*\/blob\/c{40}\/.+\.py#L/)
   await capture(page, 'answer')
+  await page.getByRole('button', { name: 'How does it work?' }).click()
+  const followUp = page.waitForRequest((request) => request.url().endsWith('/conversation/answer'))
+  await page.getByRole('button', { name: 'Ask RepoBrain' }).click()
+  expect((await followUp).postDataJSON()).toMatchObject({
+    snapshot_id: id, question: 'How does it work?', previous_questions: ['read_file'], reference: 'app.py',
+  })
+  await expect(page.getByRole('region', { name: 'Conversation history' })).toContainText('read_file')
+  await expect(page.getByText('Deterministic test demonstration.', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'New conversation' }).click()
+  await expect(page.getByRole('region', { name: 'Conversation history' })).toHaveCount(0)
 
   await page.setViewportSize({ width: 390, height: 844 })
   for (const tab of ['Overview', 'Graph Studio', 'AI answers', 'Code search']) {

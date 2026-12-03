@@ -23,6 +23,29 @@ function mount(page: React.ReactNode) {
   return render(<QueryClientProvider client={client}><MemoryRouter>{page}</MemoryRouter></QueryClientProvider>)
 }
 
+it('uses the selected citation immediately and clears context for a new conversation', async () => {
+  const first = vi.spyOn(api, 'answer').mockResolvedValue(answer)
+  const followUp = vi.spyOn(api, 'followUp').mockResolvedValue({ ...answer, question: 'How does it work?' })
+  try {
+    const user = userEvent.setup()
+    mount(<AnswerPage id="id" />)
+    await user.type(screen.getByLabelText('Repository question'), 'read_file')
+    await user.click(screen.getByRole('button', { name: 'Ask RepoBrain' }))
+    await user.click(await screen.findByRole('button', { name: 'E1' }))
+    await user.click(screen.getByRole('button', { name: 'How does it work?' }))
+    await user.click(screen.getByRole('button', { name: 'Ask RepoBrain' }))
+    expect(await screen.findByText('How does it work?', { selector: '.answer-question' })).toBeVisible()
+    expect(followUp).toHaveBeenCalledExactlyOnceWith('id', 'How does it work?', 'graph-enhanced', ['read_file'], 'reader.py', expect.any(AbortSignal))
+    await user.click(screen.getByRole('button', { name: 'New conversation' }))
+    await user.type(screen.getByLabelText('Repository question'), 'Explain parse')
+    await user.click(screen.getByRole('button', { name: 'Ask RepoBrain' }))
+    expect(await screen.findByRole('heading', { name: 'Generated answer' })).toBeVisible()
+    expect(first).toHaveBeenLastCalledWith('id', 'Explain parse', 'graph-enhanced', expect.any(AbortSignal))
+    expect(followUp).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('region', { name: 'Conversation history' })).toBeNull()
+  } finally { first.mockRestore(); followUp.mockRestore() }
+})
+
 it('renders ranked mode-specific results and treats source as text', async () => {
   const second = { ...hit, chunk_id: 'second', path: 'other.py', rank: 2, text: 'return value\n' }
   const search = vi.spyOn(api, 'search').mockResolvedValue({ ...identity, query: 'read_file', chunking_version: 'fixture', results: [hit, second] })
@@ -64,10 +87,13 @@ it('opens a validated citation and renders untrusted generated text literally', 
   } finally { service.mockRestore() }
 })
 
-it('shows insufficient evidence and an unavailable provider without retries', async () => {
-  const service = vi.spyOn(api, 'answer').mockResolvedValueOnce({
+it('preserves history when follow-up generation fails and retries only on request', async () => {
+  const service = vi.spyOn(api, 'answer').mockResolvedValue({
     ...answer, status: 'insufficient_evidence', claims: [], citations: [], limitations: ['No relevant evidence.'],
-  }).mockRejectedValueOnce(new ApiError(503, 'generation_unavailable', 'req', 'Configure generation.'))
+  })
+  const followUp = vi.spyOn(api, 'followUp')
+    .mockRejectedValueOnce(new ApiError(503, 'generation_unavailable', 'req', 'Configure generation.'))
+    .mockResolvedValueOnce({ ...answer, question: 'How does it work?' })
   try {
     const user = userEvent.setup()
     mount(<AnswerPage id="id" />)
@@ -75,8 +101,14 @@ it('shows insufficient evidence and an unavailable provider without retries', as
     const submit = screen.getByRole('button', { name: 'Ask RepoBrain' })
     await user.click(submit)
     expect(await screen.findByRole('heading', { name: 'Insufficient evidence' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'How does it work?' }))
     await user.click(submit)
     expect(await screen.findByRole('alert')).toHaveTextContent('Configure generation.')
-    expect(service).toHaveBeenCalledTimes(2)
-  } finally { service.mockRestore() }
+    expect(screen.getByRole('region', { name: 'Conversation history' })).toHaveTextContent('read_file')
+    expect(followUp).toHaveBeenCalledTimes(1)
+    await user.click(screen.getByRole('button', { name: 'Retry answer' }))
+    expect(await screen.findByRole('heading', { name: 'Generated answer' })).toBeInTheDocument()
+    expect(followUp).toHaveBeenLastCalledWith('id', 'How does it work?', 'graph-enhanced', ['read_file'], null, expect.any(AbortSignal))
+    expect(service).toHaveBeenCalledTimes(1)
+  } finally { service.mockRestore(); followUp.mockRestore() }
 })

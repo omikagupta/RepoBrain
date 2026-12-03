@@ -133,6 +133,10 @@ export const api = {
       : request<SearchResponse>(withQuery(scope(id) + '/search/' + mode, [['q', q], ['limit', limit]]), signal),
   answer: (id: string, question: string, mode: Mode, signal?: AbortSignal) =>
     request<Answer>(scope(id) + '/answer', signal, { question, retrieval_mode: mode }),
+  followUp: (id: string, question: string, mode: Mode, previousQuestions: string[], reference: string | null, signal: AbortSignal) =>
+    request<Answer>(scope(id) + '/conversation/answer', signal, {
+      snapshot_id: id, question, retrieval_mode: mode, previous_questions: previousQuestions, reference,
+    }),
 }
 
 export interface Workspace {

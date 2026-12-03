@@ -525,6 +525,42 @@ async def test_all_modes_and_canonical_citations(migrated_database: Settings) ->
                         ["E2"],
                     ]
             explanation_url = f"/api/v1/snapshots/{snapshot}/understanding/explanation"
+            conversation_url = f"/api/v1/snapshots/{snapshot}/conversation/answer"
+            follow_up = {
+                "snapshot_id": str(snapshot),
+                "previous_questions": ["Where is read_file imported?"],
+                "question": "How does it work?",
+                "retrieval_mode": "lexical",
+            }
+            calls = len(provider.calls)
+            for invalid in (
+                {**follow_up, "snapshot_id": str(empty)},
+                {**follow_up, "previous_questions": ["read_file"] * 4},
+            ):
+                assert (
+                    await api.post(conversation_url, json=invalid)
+                ).status_code == 422
+            assert len(provider.calls) == calls
+            assert (
+                await api.post(
+                    conversation_url, json=follow_up, headers={"X-RepoBrain-Demo": "1"}
+                )
+            ).status_code == 503
+            response = await api.post(conversation_url, json=follow_up)
+            assert response.status_code == 200, response.text
+            assert response.json()["question"] == follow_up["question"]
+            assert response.json()["citations"][0]["snapshot_id"] == str(snapshot)
+            assert "read_file" in provider.calls[-1].question
+            provider.output = json.dumps(
+                {**ANS, "claims": [{**CLAIM, "citations": ["E12"]}]}
+            )
+            assert (await api.post(conversation_url, json=follow_up)).status_code == 502
+            provider.output = None
+            provider.fail = True
+            assert (await api.post(conversation_url, json=follow_up)).json()["error"][
+                "code"
+            ] == "generation_failed"
+            provider.fail = False
             response = await api.post(explanation_url)
             assert response.status_code == 200, response.text
             explanation = AnswerResponse.model_validate(response.json())
