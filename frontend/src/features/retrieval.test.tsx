@@ -23,6 +23,29 @@ function mount(page: React.ReactNode) {
   return render(<QueryClientProvider client={client}><MemoryRouter>{page}</MemoryRouter></QueryClientProvider>)
 }
 
+it('uses the selected citation immediately and clears context for a new conversation', async () => {
+  const first = vi.spyOn(api, 'answer').mockResolvedValue(answer)
+  const followUp = vi.spyOn(api, 'followUp').mockResolvedValue({ ...answer, question: 'How does it work?' })
+  try {
+    const user = userEvent.setup()
+    mount(<AnswerPage id="id" />)
+    await user.type(screen.getByLabelText('Repository question'), 'read_file')
+    await user.click(screen.getByRole('button', { name: 'Ask RepoBrain' }))
+    await user.click(await screen.findByRole('button', { name: 'E1' }))
+    await user.click(screen.getByRole('button', { name: 'How does it work?' }))
+    await user.click(screen.getByRole('button', { name: 'Ask RepoBrain' }))
+    expect(await screen.findByText('How does it work?', { selector: '.answer-question' })).toBeVisible()
+    expect(followUp).toHaveBeenCalledExactlyOnceWith('id', 'How does it work?', 'graph-enhanced', ['read_file'], 'reader.py', expect.any(AbortSignal))
+    await user.click(screen.getByRole('button', { name: 'New conversation' }))
+    await user.type(screen.getByLabelText('Repository question'), 'Explain parse')
+    await user.click(screen.getByRole('button', { name: 'Ask RepoBrain' }))
+    expect(await screen.findByRole('heading', { name: 'Generated answer' })).toBeVisible()
+    expect(first).toHaveBeenLastCalledWith('id', 'Explain parse', 'graph-enhanced', expect.any(AbortSignal))
+    expect(followUp).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('region', { name: 'Conversation history' })).toBeNull()
+  } finally { first.mockRestore(); followUp.mockRestore() }
+})
+
 it('renders ranked mode-specific results and treats source as text', async () => {
   const second = { ...hit, chunk_id: 'second', path: 'other.py', rank: 2, text: 'return value\n' }
   const search = vi.spyOn(api, 'search').mockResolvedValue({ ...identity, query: 'read_file', chunking_version: 'fixture', results: [hit, second] })

@@ -10,7 +10,8 @@ import { sourceCitation } from './learningPath'
 import type { Answer, Mode, SearchResponse } from '../api/contracts'
 import { Busy, Empty, ErrorNotice, EvidencePanel, Heading, ModeSelect, Policies, ProvenancePanel, modes } from '../ui'
 
-interface Submission { text: string; mode: Mode; limit: number; sequence: number }
+interface ConversationContext { readonly questions: readonly string[]; readonly reference: string | null }
+interface Submission { text: string; mode: Mode; limit: number; sequence: number; context?: ConversationContext }
 function useSubmission<T>(id: string, name: string, execute: (input: Submission, signal: AbortSignal) => Promise<T>) {
   const instance = useId()
   const [sequence, setSequence] = useState(0)
@@ -24,10 +25,10 @@ function useSubmission<T>(id: string, name: string, execute: (input: Submission,
     retry: false, gcTime: 0, staleTime: Infinity, refetchOnReconnect: false,
   })
   const running = submission !== null && (result.isFetching || result.isPending)
-  function submit(text: string, mode: Mode, limit = 10) {
+  function submit(text: string, mode: Mode, limit = 10, context?: ConversationContext) {
     if (running || !text.trim() || text.includes('\0')) return false
     setSequence(sequence + 1)
-    setSubmission({ text: text.trim(), mode, limit, sequence })
+    setSubmission({ text: text.trim(), mode, limit, sequence, context })
     setCancelled(false)
     return true
   }
@@ -116,17 +117,16 @@ function Conversation({ id, clear }: { id: string; clear: () => void }) {
   const [mode, setMode] = useState<Mode>('graph-enhanced')
   const [citationId, setCitationId] = useState('')
   const [history, setHistory] = useState<Answer[]>([])
-  const [context, setContext] = useState<{ questions: string[]; reference: string | null }>({ questions: [], reference: null })
-  const request = useSubmission<Answer>(id, 'answer', (input, signal) => context.questions.length
-    ? api.followUp(id, input.text, input.mode, context.questions, context.reference, signal)
+  const request = useSubmission<Answer>(id, 'answer', (input, signal) => input.context?.questions.length
+    ? api.followUp(id, input.text, input.mode, [...input.context.questions], input.context.reference, signal)
     : api.answer(id, input.text, input.mode, signal))
   const answer = request.result.data
   const citation = answer?.citations.find((item) => item.citation_id === citationId)
   function send() {
-    if (!request.submit(text, mode)) return
     const previous = answer ? [...history, answer].slice(-8) : history
+    const context = { questions: previous.slice(-3).map((turn) => turn.question), reference: citation?.path.slice(0, 256) ?? null }
+    if (!request.submit(text, mode, undefined, context)) return
     setHistory(previous)
-    setContext({ questions: previous.slice(-3).map((turn) => turn.question), reference: citation?.path.slice(0, 256) ?? null })
     setCitationId('')
     setText('')
   }
@@ -168,7 +168,7 @@ function Conversation({ id, clear }: { id: string; clear: () => void }) {
     {request.result.isError && <><ErrorNotice error={request.result.error} />
       <button type="button" className="self-start" onClick={() => {
         const failed = request.submission
-        if (failed) request.submit(failed.text, failed.mode)
+        if (failed) request.submit(failed.text, failed.mode, failed.limit, failed.context)
       }}>Retry answer</button></>}
     {answer && <section className="answer-layout" aria-label="Grounded answer">
       <div className="panel"><div className="panel-title"><Sparkles size={17} /><h2>{answer.status === 'answered' ? 'Generated answer' : 'Insufficient evidence'}</h2></div>
