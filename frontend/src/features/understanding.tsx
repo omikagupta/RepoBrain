@@ -20,6 +20,7 @@ export function Understander({ id }: { id: string }) {
   )
   return <div className="page-stack">
     <Heading eyebrow="Static analysis" title="Project Understander">Explore observable structure and source-backed inferences for this snapshot.</Heading>
+    <Link className="button self-start" to={`/snapshots/${id}/learning?lesson=architecture`}>Study the architecture lesson</Link>
     {query.isPending && <Busy>Reading snapshot evidence</Busy>}
     {query.isError && <ErrorNotice error={query.error} />}
     {data && <>

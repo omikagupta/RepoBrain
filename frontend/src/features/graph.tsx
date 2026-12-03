@@ -11,6 +11,7 @@ import { uuidPattern } from '../api/validation'
 import { Busy, Empty, ErrorNotice, EvidencePanel, Heading } from '../ui'
 import { connections, PATH_HOPS, shortestPath, studioNeighborhood } from './graphStudio'
 import { sourceCitation } from './learningPath'
+import { questionDraft } from './workspaceLinks'
 import { downloadGraph, graphJson, graphPng, graphSvg, palette } from './graphExport'
 
 const kinds: NodeKind[] = ['module', 'class', 'function', 'method']
@@ -136,7 +137,7 @@ function Canvas({ nodes, edges, center, nodeHighlights, edgeHighlights, onSelect
 
 const emptyNodes: GraphNode[] = []
 const emptyEdges: GraphEdge[] = []
-export function GraphPage({ id }: { id: string }) {
+export function GraphPage({ id, canDraft = false }: { id: string; canDraft?: boolean }) {
   const [params, setParams] = useSearchParams()
   const center = params.get('node') ?? ''
   const depth = params.get('depth') === '2' ? 2 : 1
@@ -152,7 +153,7 @@ export function GraphPage({ id }: { id: string }) {
   const to = params.get('to') ?? ''
   const [kind, setKind] = useState<NodeKind | ''>('')
   const [name, setName] = useState('')
-  const [path, setPath] = useState('')
+  const [path, setPath] = useState(() => (params.get('file') ?? '').slice(0, 1024))
   const [filter, setFilter] = useState({ kind, name, path })
   const [cursors, setCursors] = useState<(string | null)[]>([null])
   const [inspect, setInspect] = useState(false)
@@ -321,6 +322,7 @@ export function GraphPage({ id }: { id: string }) {
             {selected && <div className="selected-node"><div><h3>{selected.qualified_name}</h3><p className="muted">{selected.kind}{selected.is_async ? ' · async' : ''} · <code>{selected.path}{selected.start_line != null ? ':' + selected.start_line : ''}</code></p></div>
               <div className="row"><button type="button" aria-expanded={inspect} onClick={() => setInspect(!inspect)}>{inspect ? 'Hide source' : 'Inspect source'}</button>
                 <Link className="button quiet" to={sourceCitation(id, { path: selected.path, line: selected.start_line ?? 1 })}>Open file</Link>
+                {canDraft && <Link className="button quiet" to={questionDraft(id, selected.qualified_name)}>Draft a question about this node</Link>}
                 {!publicDemo && <>
                   <button type="button" onClick={() => setView('from', center)}>Use as path start</button>
                   <button type="button" onClick={() => setView('to', center)}>Use as path destination</button>

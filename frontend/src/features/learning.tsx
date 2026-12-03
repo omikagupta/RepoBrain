@@ -5,6 +5,7 @@ import { Busy, Empty, ErrorNotice, Heading } from '../ui'
 import { learningPath, sourceCitation } from './learningPath'
 import { hosted } from './auth'
 import { useLearningProgress } from './learningProgress'
+import { graphFile } from './workspaceLinks'
 
 const levels = ['beginner', 'intermediate', 'advanced'] as const
 
@@ -90,6 +91,7 @@ export function Learning({ id }: { id: string }) {
           <ol>{evidence.map((entry, position) => <li key={position}>
             {entry.symbol ? <><code>{entry.symbol}</code> · </> : null}{entry.text}{' '}
             <Link className="commit-link" to={sourceCitation(id, entry)}><code>{entry.path}:{entry.line}</code></Link>
+            {' · '}<Link to={graphFile(id, entry.path)}>Find file nodes</Link>
           </li>)}</ol>
           {evidence.length < lesson.evidence.length && <p>Showing {evidence.length} of {lesson.evidence.length} available references. Choose a higher level for more.</p>}
         </> : <Empty>No source evidence was available for this lesson.</Empty>}

@@ -9,6 +9,7 @@ import { api } from '../api/client'
 import type { SessionDetail } from '../api/client'
 import { uuidPattern } from '../api/validation'
 import { sourceCitation } from './learningPath'
+import { questionDraft } from './workspaceLinks'
 import type { Answer, Mode, SearchResponse } from '../api/contracts'
 import { Busy, Empty, ErrorNotice, EvidencePanel, Heading, ModeSelect, Policies, ProvenancePanel, modes } from '../ui'
 
@@ -44,7 +45,7 @@ function useSubmission<T>(id: string, name: string, execute: (input: Submission,
   return { result, running, cancelled: cancelledSubmission !== null, cancelledSubmission, submission, submit, cancel }
 }
 
-export function SearchPage({ id }: { id: string }) {
+export function SearchPage({ id, canDraft = false }: { id: string; canDraft?: boolean }) {
   const [text, setText] = useState('')
   const [mode, setMode] = useState<Mode>(hosted || publicDemo ? 'lexical' : 'hybrid')
   const [limit, setLimit] = useState('10')
@@ -106,6 +107,7 @@ export function SearchPage({ id }: { id: string }) {
           {hit.provenance && <ProvenancePanel snapshot={id} provenance={hit.provenance} />}
         </EvidencePanel>
         <Link className="button self-start" to={'/snapshots/' + id + '/source?' + new URLSearchParams({ path: hit.path, line: String(hit.start_line) })}>Open in source explorer</Link>
+        {canDraft && <Link className="button self-start" to={questionDraft(id, hit.path)}>Draft a question about this file</Link>}
       </article></div>}
     </section>}
   </div>
@@ -120,6 +122,7 @@ export function SavedAnswers({ id, repository, revision, generationDisabled = fa
   id: string; repository: string; revision: string; generationDisabled?: boolean
 }) {
   const [params, setParams] = useSearchParams()
+  const draft = (params.get('draft') ?? '').replaceAll('\0', '').slice(0, 256)
   const [offset, setOffset] = useState(0)
   const [title, setTitle] = useState<string | null>(null)
   const client = useQueryClient()
@@ -127,7 +130,7 @@ export function SavedAnswers({ id, repository, revision, generationDisabled = fa
   const list = useQuery({ queryKey: [...listKey, offset], queryFn: ({ signal }) => api.sessions(id, offset, signal) })
   const active = params.get('session') ?? list.data?.items[0]?.id ?? ''
   const listRefresh = () => client.invalidateQueries({ queryKey: listKey })
-  const open = (chat: string) => { setTitle(null); setParams({ session: chat }) }
+  const open = (chat: string) => { setTitle(null); setParams(draft ? { session: chat, draft } : { session: chat }) }
   const detailKey = ['snapshot', id, 'session', active]
   const detail = useQuery({
     queryKey: detailKey, enabled: uuidPattern.test(active), gcTime: 0,
@@ -185,7 +188,7 @@ export function SavedAnswers({ id, repository, revision, generationDisabled = fa
         }}>Delete conversation</button>
       </>}
     </aside>
-    {detail.data ? <Conversation key={active} id={id} saved={detail.data} onSaved={listRefresh} generationDisabled={generationDisabled || detail.data.archived}
+    {detail.data ? <Conversation key={active + '/' + draft} id={id} saved={detail.data} onSaved={listRefresh} initialDraft={draft} generationDisabled={generationDisabled || detail.data.archived}
       clear={() => create.mutate()} /> :
       detail.isError ? <ErrorNotice error={detail.error} /> :
       active ? <Busy>Restoring saved messages</Busy> :
@@ -193,10 +196,10 @@ export function SavedAnswers({ id, repository, revision, generationDisabled = fa
   </div>
 }
 
-function Conversation({ id, clear, saved, onSaved, generationDisabled = false }: {
-  id: string; clear: () => void; saved?: SessionDetail; onSaved?: () => Promise<unknown>; generationDisabled?: boolean
+function Conversation({ id, clear, saved, onSaved, initialDraft = '', generationDisabled = false }: {
+  id: string; clear: () => void; saved?: SessionDetail; onSaved?: () => Promise<unknown>; initialDraft?: string; generationDisabled?: boolean
 }) {
-  const [text, setText] = useState('')
+  const [text, setText] = useState(initialDraft)
   const [mode, setMode] = useState<Mode>('graph-enhanced')
   const [citation, setCitation] = useState<AnswerCitation | null>(null)
   const [reference, setReference] = useState<string | null>(null)
