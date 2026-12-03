@@ -23,6 +23,11 @@ test('uploads private Python source and opens its graph and source', async ({ pa
   await expect(page.getByRole('region', { name: 'Evidence inspector' })).toContainText('example')
   await expect(page.getByRole('region', { name: 'Evidence inspector' }).getByRole('link', { name: 'GitHub' })).toHaveCount(0)
   await capture(page, 'zip-source')
+  await page.getByRole('link', { name: 'Learning', exact: true }).click()
+  await page.getByRole('navigation', { name: 'Lessons' }).getByRole('link', { name: 'Classes and functions' }).click()
+  await page.getByRole('region', { name: 'Classes and functions' }).getByRole('link', { name: 'main.py:1' }).click()
+  await expect(page.getByRole('region', { name: 'Evidence inspector' })).toContainText('example')
+  await expect(page.getByRole('region', { name: 'Evidence inspector' }).getByRole('link', { name: 'GitHub' })).toHaveCount(0)
 })
 
 test('imports a fixture repository and reopens the project after refresh', async ({ page }) => {
@@ -70,6 +75,13 @@ test('production frontend through real FastAPI and PostgreSQL', async ({ page })
   await expect(page.locator('.edge-list')).toContainText('IMPORTS')
   await expect(page.locator('.graph-canvas canvas').first()).toBeVisible()
   await capture(page, 'graph')
+
+  await page.getByRole('link', { name: 'Learning', exact: true }).click()
+  await page.getByRole('link', { name: 'Next lesson' }).click()
+  const architecture = page.getByRole('region', { name: 'Architecture' })
+  await architecture.getByLabel('Learning level').selectOption('advanced')
+  await architecture.getByRole('link', { name: 'app.py:1', exact: true }).first().click()
+  await expect(page.getByRole('region', { name: 'Evidence inspector' })).toContainText('read_file')
 
   await page.getByRole('link', { name: 'Project Understander' }).click()
   await page.getByRole('button', { name: 'Generate AI Explanation' }).click()

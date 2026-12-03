@@ -17,12 +17,14 @@ import { publicDemo } from './api/pages'
 import { LandingPage } from './features/landing'
 import { ProjectsPage } from './features/projects'
 import { Understander } from './features/understanding'
+import { Learning } from './features/learning'
 
 const GraphPage = lazy(() => import('./features/graph').then(({ GraphPage }) => ({ default: GraphPage })))
 
 const items = [
   { key: 'overview', label: 'Overview', icon: LayoutDashboard },
   ...(!publicDemo ? [{ key: 'understanding', label: 'Project Understander', icon: BookOpen }] : []),
+  ...(!publicDemo ? [{ key: 'learning', label: 'Learning', icon: BookOpen }] : []),
   { key: 'search', label: 'Code search', icon: Search },
   { key: 'graph', label: 'Dependency graph', icon: Network },
   { key: 'source', label: 'Source explorer', icon: FileCode2 },
@@ -78,7 +80,7 @@ function Shell({ snapshot, id, children }: { snapshot?: Snapshot; id?: string; c
       <div className="nav-section">WORKSPACE</div>
       <nav id="workspace-navigation" aria-label="Workspace">
         {items.filter(({ key }) => (key !== 'answers' || (!demo.readOnly && !snapshot?.source_digest))
-          && (key !== 'understanding' || !demo.readOnly)).map(({ key, label, icon: Icon }) => {
+          && (!['understanding', 'learning'].includes(key) || !demo.readOnly)).map(({ key, label, icon: Icon }) => {
           const destination = id ? '/snapshots/' + id + '/' + key : key === 'research' ? '/research' : key === 'overview' ? '/' : ''
           return destination ? <NavLink key={key} to={destination} end aria-label={label} title={label}><Icon size={17} /><span>{label}</span></NavLink>
             : <span key={key} className="disabled-nav" aria-disabled="true"><Icon size={17} /><span>{label}</span></span>
@@ -125,6 +127,7 @@ function SnapshotRoute() {
     {record && !['overview', 'repository', 'research'].includes(page) && (record.state !== 'completed'
       ? <Empty>Ingestion must complete before opening this workspace.</Empty>
       : page === 'understanding' ? demo.readOnly ? <Empty>Project Understander is unavailable in this demo.</Empty> : <Understander key={snapshotId} id={snapshotId} />
+      : page === 'learning' ? demo.readOnly || publicDemo ? <Empty>Learning is unavailable in this demo.</Empty> : <Learning key={snapshotId} id={snapshotId} />
       : page === 'search' ? <SearchPage key={snapshotId} id={snapshotId} /> : page === 'source' ? <SourcePage key={snapshotId} id={snapshotId} /> : page === 'answers'
         ? hosted || demo.readOnly || record.source_digest ? <Empty>AI answers are unavailable in this workspace.</Empty> : <AnswerPage key={snapshotId} id={snapshotId} />
         : <Suspense fallback={<Busy>Loading dependency explorer</Busy>}><GraphPage key={snapshotId} id={snapshotId} /></Suspense>)}
