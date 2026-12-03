@@ -104,6 +104,8 @@ class ChatSession(Base):
     )
     title: Mapped[str | None] = mapped_column(String(100))
     revision: Mapped[int]
+    pinned: Mapped[bool] = mapped_column(server_default="false")
+    archived: Mapped[bool] = mapped_column(server_default="false")
     turns: Mapped[list[dict[str, object]]] = mapped_column(JSONB)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 

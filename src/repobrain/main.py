@@ -22,6 +22,7 @@ from repobrain.answers.provider import (
     OpenAICompatibleProvider,
 )
 from repobrain.answers.routes import router as answers_router
+from repobrain.answers.sessions import library_router
 from repobrain.answers.sessions import router as chat_router
 from repobrain.database.connection import create_database_engine, create_session_factory
 from repobrain.database.models import Base, RepositorySnapshot
@@ -79,7 +80,7 @@ async def verify_database(
                     "AND to_regtype('vector') IS NOT NULL"
                 )
             )
-            if versions == ["0011_chat_sessions"] and vector:
+            if versions == ["0012_session_organization"] and vector:
                 if not check_browser_roles or not await session.scalar(
                     text(
                         """
@@ -232,6 +233,7 @@ def create_app(
     app.include_router(projects_router)
     app.include_router(learning_router)
     app.include_router(chat_router)
+    app.include_router(library_router)
 
     @app.exception_handler(ExplorationError)
     async def handle_exploration_error(

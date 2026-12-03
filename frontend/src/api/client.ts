@@ -138,6 +138,9 @@ export const api = {
       snapshot_id: id, question, retrieval_mode: mode, previous_questions: previousQuestions, reference,
     }),
   sessions: (id: string, offset: number, signal: AbortSignal) => request<SessionPage>(scope(id) + '/sessions?offset=' + offset, signal),
+  sessionLibrary: (filters: URLSearchParams, signal: AbortSignal) => request<{ items: LibraryCard[]; next_offset: number | null }>('/session-library?' + filters, signal),
+  organizeSession: (id: string, chat: string, action: 'pin' | 'archive', value: boolean) =>
+    request<SessionCard>(scope(id) + '/sessions/' + chat + '/organization', undefined, { action, value }),
   startSession: (id: string) => request<SessionCard>(scope(id) + '/sessions', undefined, undefined, 'POST'),
   readSession: (id: string, chat: string, signal: AbortSignal) => request<SessionDetail>(scope(id) + '/sessions/' + chat, signal),
   renameSession: (id: string, chat: string, title: string) => request<SessionCard>(scope(id) + '/sessions/' + chat + '/title', undefined, { title }),
@@ -152,7 +155,10 @@ export interface SessionCard {
   snapshot_id: string
   message_count: number
   updated_at: string
+  pinned: boolean
+  archived: boolean
 }
+export interface LibraryCard extends SessionCard { repository: string; commit_sha: string; source_digest: string | null }
 interface SessionPage { items: SessionCard[]; next_offset: number | null }
 export interface TurnRequest {
   snapshot_id: string

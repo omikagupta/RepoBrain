@@ -234,6 +234,16 @@ async def test_hosted_ownership_and_ingestion_race(
             ):
                 assert response.status_code == 404
             assert (await client.get(chats, headers=bob)).json()["items"] == []
+            assert (await client.get("/api/v1/session-library", headers=bob)).json()[
+                "items"
+            ] == []
+            assert (
+                await client.post(
+                    chat + "/organization",
+                    headers=bob,
+                    json={"action": "pin", "value": True},
+                )
+            ).status_code == 404
             started.clear()
             proceed.clear()
             async with asyncio.timeout(10):

@@ -1,19 +1,24 @@
 """Persist only results produced and validated by the grounded answer service."""
 
 from datetime import UTC, datetime
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from repobrain.answers.conversation import ConversationRequest
 from repobrain.answers.models import AnswerResponse
 from repobrain.answers.provider import json_bytes
 from repobrain.answers.routes import answer_question
-from repobrain.database.models import ChatSession, RepositorySnapshot, WorkspaceSnapshot
+from repobrain.database.models import (
+    ChatSession,
+    Repository,
+    RepositorySnapshot,
+    WorkspaceSnapshot,
+)
 from repobrain.graph.exploration import ExplorationError, load_snapshot
 from repobrain.graph.routes import Db
 from repobrain.projects import Owner, workspace_for
@@ -21,6 +26,7 @@ from repobrain.search.routes import get_provider
 from repobrain.tenancy import hidden
 
 router = APIRouter(prefix="/api/v1/snapshots/{snapshot_id}/sessions", tags=["Sessions"])
+library_router = APIRouter(prefix="/api/v1/session-library", tags=["Sessions"])
 MAX_SESSIONS = 40
 MAX_TURNS = 16
 PAGE_SIZE = 10
@@ -48,6 +54,19 @@ class SessionCard(BaseModel):
     snapshot_id: UUID
     updated_at: datetime
     message_count: int
+    pinned: bool
+    archived: bool
+
+
+class LibraryCard(SessionCard):
+    repository: str
+    commit_sha: str
+    source_digest: str | None
+
+
+class LibraryPage(BaseModel):
+    items: list[LibraryCard]
+    next_offset: int | None
 
 
 class SessionPage(BaseModel):
@@ -67,6 +86,8 @@ def card(chat: ChatSession) -> SessionCard:
         snapshot_id=chat.snapshot_id,
         updated_at=chat.updated_at,
         message_count=2 * len(chat.turns),
+        pinned=chat.pinned,
+        archived=chat.archived,
     )
 
 
@@ -134,12 +155,17 @@ async def list_sessions(
                 ChatSession.title,
                 ChatSession.updated_at,
                 func.jsonb_array_length(ChatSession.turns),
+                ChatSession.pinned,
+                ChatSession.archived,
             )
             .where(
                 ChatSession.workspace_id == workspace,
                 ChatSession.snapshot_id == snapshot_id,
+                ChatSession.archived.is_(False),
             )
-            .order_by(ChatSession.updated_at.desc(), ChatSession.id)
+            .order_by(
+                ChatSession.pinned.desc(), ChatSession.updated_at.desc(), ChatSession.id
+            )
             .offset(offset)
             .limit(PAGE_SIZE + 1)
         )
@@ -152,11 +178,152 @@ async def list_sessions(
                 snapshot_id=snapshot_id,
                 updated_at=updated,
                 message_count=count * 2,
+                pinned=pinned,
+                archived=archived,
             )
-            for id_, title, updated, count in rows[:PAGE_SIZE]
+            for id_, title, updated, count, pinned, archived in rows[:PAGE_SIZE]
         ],
         next_offset=offset + PAGE_SIZE if len(rows) > PAGE_SIZE else None,
     )
+
+
+@library_router.get("")
+async def library(
+    request: Request,
+    owner: Owner,
+    session: Db,
+    q: Annotated[str, Query(max_length=100, pattern=r"^[^\x00]*$")] = "",
+    repository: Annotated[str, Query(max_length=282, pattern=r"^[^\x00]*$")] = "",
+    pinned: bool | None = None,
+    archived: bool = False,
+    sort: Literal["updated", "title"] = "updated",
+    offset: Annotated[int, Query(ge=0, le=MAX_SESSIONS)] = 0,
+) -> LibraryPage:
+    workspace = await workspace_for(session, owner)
+    if workspace is None:
+        return LibraryPage(items=[], next_offset=None)
+    snapshot = RepositorySnapshot
+    chat = ChatSession
+    name = func.concat(Repository.owner, "/", Repository.name)
+    label = func.coalesce(chat.title, "New conversation")
+    stmt = (
+        select(
+            chat.id,
+            label,
+            chat.snapshot_id,
+            chat.updated_at,
+            func.jsonb_array_length(chat.turns),
+            chat.pinned,
+            chat.archived,
+            name,
+            snapshot.commit_sha,
+            snapshot.upload_workspace_id,
+        )
+        .join(snapshot, snapshot.id == chat.snapshot_id)
+        .join(Repository, Repository.id == snapshot.repository_id)
+        .where(chat.workspace_id == workspace.id, chat.archived == archived)
+    )
+    if request.app.state.tokens is not None:
+        stmt = stmt.join(
+            WorkspaceSnapshot,
+            and_(
+                WorkspaceSnapshot.workspace_id == workspace.id,
+                WorkspaceSnapshot.snapshot_id == snapshot.id,
+            ),
+        ).where(snapshot.upload_workspace_id.is_(None))
+    else:
+        stmt = stmt.where(
+            or_(
+                snapshot.upload_workspace_id.is_(None),
+                snapshot.upload_workspace_id == workspace.id,
+            )
+        )
+    if repository:
+        repository_filter = (
+            snapshot.upload_workspace_id.is_not(None)
+            if repository.lower() == "uploaded zip"
+            else and_(
+                snapshot.upload_workspace_id.is_(None),
+                func.lower(name) == repository.lower(),
+            )
+        )
+        stmt = stmt.where(repository_filter)
+    if pinned is not None:
+        stmt = stmt.where(chat.pinned == pinned)
+    if q := q.strip():
+        turns = func.jsonb_array_elements(chat.turns).column_valued(
+            joins_implicitly=True
+        )
+        question = turns.op("->")("request").op("->>")("question")
+        matches = (
+            select(1)
+            .where(func.lower(question).contains(q.lower(), autoescape=True))
+            .correlate(chat)
+        )
+        stmt = stmt.where(
+            or_(
+                func.lower(label).contains(q.lower(), autoescape=True), matches.exists()
+            )
+        )
+    order = func.lower(label).asc() if sort == "title" else chat.updated_at.desc()
+    rows = (
+        await session.execute(
+            stmt.order_by(order, chat.id).offset(offset).limit(PAGE_SIZE + 1)
+        )
+    ).all()
+    return LibraryPage(
+        items=[
+            LibraryCard(
+                id=id_,
+                title=title,
+                snapshot_id=snapshot_id,
+                updated_at=updated,
+                message_count=count * 2,
+                pinned=is_pinned,
+                archived=is_archived,
+                repository="Uploaded ZIP" if private else repo,
+                commit_sha="" if private else sha,
+                source_digest=sha if private else None,
+            )
+            for (
+                id_,
+                title,
+                snapshot_id,
+                updated,
+                count,
+                is_pinned,
+                is_archived,
+                repo,
+                sha,
+                private,
+            ) in rows[:PAGE_SIZE]
+        ],
+        next_offset=offset + PAGE_SIZE if len(rows) > PAGE_SIZE else None,
+    )
+
+
+class Organization(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    action: Literal["pin", "archive"]
+    value: bool
+
+
+@router.post("/{chat_id}/organization")
+async def organize(
+    snapshot_id: UUID,
+    chat_id: UUID,
+    payload: Organization,
+    request: Request,
+    owner: Owner,
+    session: Db,
+) -> SessionCard:
+    async with session.begin():
+        chat = await owned_session(session, request, owner, snapshot_id, chat_id)
+        if payload.action == "pin":
+            chat.pinned = payload.value
+        else:
+            chat.archived = payload.value
+        return card(chat)
 
 
 @router.post("", status_code=201)
@@ -248,6 +415,10 @@ def check_turn(chat: ChatSession, payload: TurnRequest) -> SavedTurn | None:
             if saved.request != payload:
                 raise ExplorationError(409, "turn_conflict", "Request ID already used")
             return saved
+    if chat.archived:
+        raise ExplorationError(
+            409, "session_archived", "Restore this conversation before sending."
+        )
     if chat.revision != payload.revision or (payload.replace_latest and not chat.turns):
         raise ExplorationError(
             409, "turn_conflict", "Conversation changed. Reopen it before sending."
@@ -310,11 +481,23 @@ async def create_turn(
         chat = await owned_session(session, request, owner, snapshot_id, chat_id)
         if replay := check_turn(chat, payload):
             return TurnResult(revision=payload.revision + 1, answer=replay.answer)
-        chat.turns = [
+        turns = [
             *(chat.turns[:-1] if payload.replace_latest else chat.turns),
             turn,
         ]
-        chat.title = chat.title or " ".join(payload.question.split())[:100]
-        chat.revision += 1
-        chat.updated_at = datetime.now(UTC)
-        return TurnResult(revision=chat.revision, answer=result)
+        revision = await session.scalar(
+            update(ChatSession)
+            .where(ChatSession.id == chat.id, ChatSession.revision == payload.revision)
+            .values(
+                turns=turns,
+                title=chat.title or " ".join(payload.question.split())[:100],
+                revision=ChatSession.revision + 1,
+                updated_at=datetime.now(UTC),
+            )
+            .returning(ChatSession.revision)
+        )
+        if revision is None:
+            raise ExplorationError(
+                409, "turn_conflict", "Conversation changed. Reopen it before sending."
+            )
+        return TurnResult(revision=revision, answer=result)

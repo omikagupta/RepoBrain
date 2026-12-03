@@ -116,7 +116,9 @@ export function AnswerPage({ id }: { id: string }) {
   return <Conversation key={id + '/' + conversation} id={id} clear={() => setConversation(conversation + 1)} />
 }
 
-export function SavedAnswers({ id, repository, revision }: { id: string; repository: string; revision: string }) {
+export function SavedAnswers({ id, repository, revision, generationDisabled = false }: {
+  id: string; repository: string; revision: string; generationDisabled?: boolean
+}) {
   const [params, setParams] = useSearchParams()
   const [offset, setOffset] = useState(0)
   const [title, setTitle] = useState<string | null>(null)
@@ -152,7 +154,8 @@ export function SavedAnswers({ id, repository, revision }: { id: string; reposit
     <aside className="panel pad stack" aria-label="Saved conversations">
       <h2>Conversations</h2>
       <p><strong>{repository}</strong><br /><code title={revision}>{revision.slice(0, 12)}</code></p>
-      <button type="button" disabled={busy} onClick={() => create.mutate()}>Create conversation</button>
+      {!generationDisabled && <button type="button" disabled={busy} onClick={() => create.mutate()}>Create conversation</button>}
+      <Link to="/conversations">Conversation library</Link>
       {list.isPending && <Busy>Loading conversations</Busy>}
       {busy && <Busy>Saving conversation changes</Busy>}
       {[list.error, create.error, rename.error, remove.error].map((error, index) => error && <ErrorNotice key={index} error={error} />)}
@@ -182,7 +185,7 @@ export function SavedAnswers({ id, repository, revision }: { id: string; reposit
         }}>Delete conversation</button>
       </>}
     </aside>
-    {detail.data ? <Conversation key={active} id={id} saved={detail.data} onSaved={listRefresh}
+    {detail.data ? <Conversation key={active} id={id} saved={detail.data} onSaved={listRefresh} generationDisabled={generationDisabled || detail.data.archived}
       clear={() => create.mutate()} /> :
       detail.isError ? <ErrorNotice error={detail.error} /> :
       active ? <Busy>Restoring saved messages</Busy> :
@@ -190,8 +193,8 @@ export function SavedAnswers({ id, repository, revision }: { id: string; reposit
   </div>
 }
 
-function Conversation({ id, clear, saved, onSaved }: {
-  id: string; clear: () => void; saved?: SessionDetail; onSaved?: () => Promise<unknown>
+function Conversation({ id, clear, saved, onSaved, generationDisabled = false }: {
+  id: string; clear: () => void; saved?: SessionDetail; onSaved?: () => Promise<unknown>; generationDisabled?: boolean
 }) {
   const [text, setText] = useState('')
   const [mode, setMode] = useState<Mode>('graph-enhanced')
@@ -232,6 +235,7 @@ function Conversation({ id, clear, saved, onSaved }: {
   }, [history, latest?.text, answer, request.running, request.result.isError])
 
   function send() {
+    if (generationDisabled) return
     if (editing && !latest) return
     const previous = !editing && answer ? [...history, answer].slice(-8) : history
     const questions = editing ? latest?.context?.questions ?? [] : previous.slice(-3).map((turn) => turn.question)
@@ -279,7 +283,7 @@ function Conversation({ id, clear, saved, onSaved }: {
           {request.running && <Busy>{saved ? 'Generating and saving answer' : 'Generating an answer from pinned source evidence'}</Busy>}
           {request.cancelled && <Empty>Browser request cancelled. Upstream computation or billing may continue.</Empty>}
           {request.result.isError && <ErrorNotice error={request.result.error} />}
-          {latest && !request.running && !editing && <div className="row">
+          {!generationDisabled && latest && !request.running && !editing && <div className="row">
             <button type="button" onClick={repeat}>{answer ? 'Regenerate answer' : 'Retry answer'}</button>
             <button type="button" onClick={() => {
               setText(latest.text)
@@ -295,10 +299,11 @@ function Conversation({ id, clear, saved, onSaved }: {
             <ul>{latest.context.questions.map((question, index) => <li key={index}>{question}</li>)}</ul>
           </details> : null}
         </div>
-        {answer && !editing && <div className="row" aria-label="Suggested follow-up questions">
+        {!generationDisabled && answer && !editing && <div className="row" aria-label="Suggested follow-up questions">
           {['How does it work?', 'What depends on it?', 'What should I read next?'].map((question) =>
             <button type="button" key={question} onClick={() => { setText(question); composer.current?.focus() }}>{question}</button>)}
         </div>}
+        {generationDisabled ? <p>Generation is unavailable for this conversation.</p> :
         <form className="panel pad stack" onSubmit={(event) => { event.preventDefault(); send() }}>
           <div className="field">
             <label htmlFor="repository-question">Repository question</label>
@@ -318,7 +323,7 @@ function Conversation({ id, clear, saved, onSaved }: {
             {editing && <button type="button" onClick={() => { setEditing(false); setText(''); setReference(null) }}>Cancel edit</button>}
             {request.running && <button type="button" onClick={request.cancel}><CircleStop size={16} /> Cancel answer</button>}
           </div>
-        </form>
+        </form>}
         <p className="notice plain-note">Check each citation before relying on an answer. A configured remote provider receives the question, any resolved topic, and selected source excerpts.</p>
       </div>
       {citation ? <EvidencePanel key={citation.chunk_id} evidence={citation} path={citation.path} start={citation.start_line}
