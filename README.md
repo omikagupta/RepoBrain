@@ -10,8 +10,11 @@ what I think the code does?
 
 The public demo runs in the browser on an approved, commit-pinned Tomli
 snapshot. It includes lexical search, dependency exploration, source
-browsing, and research results. The full local workspace adds repository
-import, preparation jobs, guided learning, and saved AI conversations.
+browsing, and research results. It serves a fixed snapshot without an API, accounts,
+repository imports, or AI generation. The full local workspace adds public
+GitHub import, workspace-private ZIP import, preparation jobs, static project
+analysis, guided learning, bookmarks, and persistent conversations with an
+optional generation provider.
 
 ```mermaid
 flowchart LR
@@ -83,16 +86,20 @@ cases are available in the [research report](docs/research-report.md).
 
 ## Deployment status
 
-The [private demo](docs/private-demo-release.md) uses prepared public snapshots
-and read-only routes. The proposed hosted beta is lexical-first with graph and
-source browsing. Hosted vector retrieval and AI generation are disabled.
-Public deployment remains pending live-provider and gateway verification.
+| Environment | Release status |
+| --- | --- |
+| [GitHub Pages](https://omikagupta.github.io/RepoBrain/) | Public educational demo at ₹0/month in hosting charges. |
+| [Local full stack](#run-the-repobrain-workspace) | Runs on loopback with Docker Compose and persistent PostgreSQL. |
+| [Private demo](docs/private-demo-release.md) | Authenticated HTTPS and read-only browsing of prepared snapshots. |
+| [Public full stack](docs/saas-staging-review.md) | **NO-GO.** Operator eligibility and end-to-end card-free operation were not verified. Live origin enforcement, edge abuse controls, and restore with Auth identity continuity remain open. Hosted AI generation and private ZIP import stay disabled. |
 
-The [GitHub Pages educational demo](https://omikagupta.github.io/RepoBrain/)
-is the public release at **₹0/month in infrastructure charges**. Run the
-full application on loopback with Docker. Public full-stack hosting remains
-blocked until live origin protection, provider access and recovery checks
-pass. See the [hosting decision](docs/portfolio-launch.md).
+Deterministic Project Understander and Learning are the default. The cached
+Qwen2.5 1.5B model is optional for local generation. In the four-workflow Tomli
+trial it passed one workflow, timed out once, and produced two rejected outputs.
+The accepted saved answer took 51.64 seconds. These are local observations, with
+no provider-wide latency or semantic accuracy claim.
+
+Future AI or public hosting work is gated by the [portfolio release decision](docs/portfolio-launch.md#final-release-decision).
 
 RepoBrain provides a Python 3.12 FastAPI backend and PostgreSQL persistence
 for repositories, commit snapshots, and source files. The source is under
@@ -621,12 +628,14 @@ only through the API key environment variable.
 
 ## Run the RepoBrain workspace
 
-Start the backend and apply migrations from the repository root.
+Start Docker Desktop in Linux-container mode. From the repository root in
+PowerShell, start PostgreSQL, apply migrations, then start the workbench.
 
 ```powershell
-docker compose up --build -d --wait db
-docker compose run --rm --no-deps backend alembic upgrade head
+docker compose up -d --wait db
+docker compose run --rm --no-deps --build backend alembic upgrade head
 docker compose -f compose.yaml -f compose.frontend.yaml up --build -d --wait
+Invoke-RestMethod http://127.0.0.1:8000/healthz
 ```
 
 Open [the workspace](http://127.0.0.1:8080). Override its loopback port with

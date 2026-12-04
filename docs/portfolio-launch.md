@@ -31,3 +31,29 @@ readiness, reject direct-origin traffic and cross-workspace reads, and
 keep hosted generation and private ZIP import disabled. Prove encrypted
 backup and isolated restore before exposing any persisted data. If a gate
 fails, keep the public release on Pages and use local Docker for the full app.
+
+## Final release decision
+
+The public release is the GitHub Pages educational demo. The full stack
+remains local. Public full-stack deployment is **NO-GO** under the current
+₹0 and eligibility requirements. Free plan list prices alone do not establish
+a sustainable card-free operating path. See the [staging matrix](saas-staging-review.md)
+and [operator runbook](saas-deployment.md) for local evidence and provider gates.
+
+### Future AI work
+
+Keep static understanding and learning available regardless of provider status.
+A future provider trial should require documented eligibility, regional access,
+source-data handling, and a hard zero-cost limit. Use public pinned evidence and
+the existing provider interface. Compare schema acceptance, end-to-end latency,
+timeouts, citation identity, and independently reviewed claim support across
+the same four workflows. Keep rejected outputs out of saved conversations.
+
+### Future deployment work
+
+Before any new staging decision, verify eligible card-free operation, trusted
+HTTPS with fail-closed origin authorization, edge rate limiting, database TLS
+and least-privilege grants, Auth redirects, and workspace isolation. Rehearse
+encrypted backup and isolated restore with the original Auth subject mappings.
+Test cold starts and interrupted jobs within free-tier resource limits. Keep
+hosted AI and private ZIP imports disabled.
