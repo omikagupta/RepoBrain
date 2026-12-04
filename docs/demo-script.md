@@ -1,32 +1,17 @@
-# RepoBrain portfolio demonstration
+# RepoBrain three-minute portfolio demonstration
 
-Allow about 2 minutes 40 seconds. Prepare the stack before recording.
-For a completely offline generation demo, run the disposable Docker and
-browser setup under [Run the RepoBrain workspace](../README.md#run-the-repobrain-workspace).
-The real-backend browser suite imports the public fixture
-`https://github.com/sample/browser-project` through a mocked GitHub
-transport and answers with a deterministic test provider. That repository
-URL is a test fixture and only works in that stack. Label the run
-**Deterministic demonstration** on screen.
+Before recording, start the [local workspace](../README.md#run-the-repobrain-workspace)
+and prepare a small public GitHub snapshot such as Tomli. Keep an existing
+prepared snapshot open so preparation time does not interrupt the recording.
+If showing a fixture-generated answer, label it **Deterministic test fixture**.
+The [browser smoke workflow](../README.md#run-the-repobrain-workspace) uses a
+disposable backend and PostgreSQL with mocked GitHub and generation providers.
 
-- **0:00–0:30 · Import.** Start at the dashboard, open Import repository,
-  and select the prepared project once ready. Point out snapshot SHA and
-  graph and lexical readiness.
-- **0:30–1:00 · Understand and learn.** Open Project Understander, select
-  the architecture lesson, and mark it complete. Explain which findings
-  come from static analysis and which are reading suggestions.
-- **1:00–1:35 · Graph and source.** Open the file’s graph nodes, select
-  `app`, and follow its import edge and pinned evidence to Source Explorer.
-- **1:35–2:15 · AI conversation and library.** Draft a question from the
-  node and show that it stays editable before sending. Ask about
-  `read_file` with lexical retrieval. Open its citation, then navigate
-  to the library and reopen the conversation after refresh. Resume the
-  lesson from the dashboard.
-- **2:15–2:40 · Research.** Open the frozen evaluation report. Across 24
-  cross-file questions, graph expansion raised Recall@10 by 1.39 points
-  versus hybrid, with a paired interval crossing zero and 25.59 ms
-  additional median latency. Labels await independent review.
-
-End on the [public educational demo](https://omikagupta.github.io/RepoBrain/).
-Visitors can explore Tomli, search, open source lines, and read the research
-results. Full-stack workflows stay on the local workspace.
+| Time | On screen and narration |
+| --- | --- |
+| 0:00–0:30 | Open the dashboard and show the GitHub import form. Switch to the prepared project. “RepoBrain pins a repository to an immutable commit, then prepares searchable source and a static dependency graph.” |
+| 0:30–1:00 | Open Project Understander, follow an entry-point citation, then complete and resume a Learning Studio lesson. “Observed source facts and inferred reading order are labeled separately.” |
+| 1:00–1:35 | Find a symbol in Code Search, open Graph Studio, and follow a directed import to line-numbered source. Show the commit SHA and explain that graph expansion is bounded. |
+| 1:35–2:15 | Open a saved cited conversation and inspect its source. Refresh and reopen it from the conversation library. If using the disposable fixture, demonstrate a fresh question and label the output. “Validation confirms the citation points to retrieved evidence. I still read the source to verify the claim.” |
+| 2:15–2:45 | Open Research and Evaluation. On 24 cross-file questions, graph-enhanced recall at 10 was 1.39 points higher than hybrid RRF, with an interval crossing zero and 25.59 ms added median latency. State that labels await independent human review. |
+| 2:45–3:00 | End on the [public educational demo](https://omikagupta.github.io/RepoBrain/). “You can search, explore the Tomli graph, and inspect pinned source in your browser. Imports, learning progress, and AI conversations run locally.” |

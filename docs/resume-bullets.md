@@ -1,9 +1,7 @@
 # Resume bullets
 
-- Built a commit-pinned Python code intelligence platform with FastAPI,
-  PostgreSQL, AST dependency graphs, and a React and Cytoscape workspace.
-- Implemented lexical and pgvector retrieval, reciprocal rank fusion, and
-  bounded graph expansion with snapshot-scoped source provenance.
-- Added evaluation tooling for line-span judgments, resumable retrieval
-  experiments, inventory-based nDCG, and reproducible paired bootstrap
-  comparisons.
+- Built RepoBrain, a Python repository intelligence platform using FastAPI, PostgreSQL, React, TypeScript, and Cytoscape.js, with commit-pinned source browsing and interactive dependency graphs.
+- Implemented PostgreSQL full-text search, pgvector cosine retrieval, reciprocal rank fusion, and bounded graph expansion with file-and-line provenance.
+- Designed durable repository preparation jobs using leases, deadlines, and stale-worker fencing, and added transactional conversation writes with revision checks and retry deduplication.
+- Implemented workspace-scoped authorization, JWT validation, persistent quotas, and private ZIP ingestion controls, and regression-tested security boundaries with disposable PostgreSQL and Playwright.
+- Built a reproducible retrieval benchmark covering 50 questions, three pinned repositories, and 600 successful measured runs, with paired bootstrap intervals and documented latency trade-offs.
