@@ -1,4 +1,5 @@
 import type { GraphEdge, GraphNode, GraphSummary, Identity, Neighborhood, NodePage, Readiness, SearchResponse, Snapshot, SourceWindow } from './contracts'
+import type { ImportedSnapshot } from './githubImport'
 import { sourceLines } from './validation'
 
 export const publicDemo = import.meta.env.MODE === 'pages'
@@ -11,7 +12,17 @@ interface SnapshotBundle {
   files: Record<string, { text: string; sha256: string }>
 }
 
+let imported: ImportedSnapshot | undefined
+export function importedSnapshot() { return imported }
+export function keepImportedSnapshot(value: ImportedSnapshot) { imported = value }
+
 async function load(id?: string, signal?: AbortSignal): Promise<SnapshotBundle> {
+  if (imported && id === imported.snapshot.snapshot_id) {
+    signal?.throwIfAborted()
+    const { snapshot, files } = imported
+    return { snapshot, files, nodes: [], edges: [],
+      summary: { ...snapshot, analyzed_files: 0, node_count: 0, edge_count: 0, diagnostic_count: 0, supported_relationships: [] } }
+  }
   const { default: data } = await import('../../pages-data/snapshot.json')
   signal?.throwIfAborted()
   if (id && data.snapshot.snapshot_id !== id) throw new Error('Snapshot is unavailable in the public demo.')
@@ -29,13 +40,17 @@ const hash = async (value: string) => Array.from(new Uint8Array(await crypto.sub
   'SHA-256', new TextEncoder().encode(value))), (byte) => byte.toString(16).padStart(2, '0')).join('')
 
 export const pages = {
-  async manifest(signal?: AbortSignal) { return [(await load(undefined, signal)).snapshot] },
+  async manifest(signal?: AbortSignal) {
+    const tomli = (await load(undefined, signal)).snapshot
+    return imported ? [tomli, imported.snapshot] : [tomli]
+  },
+  async files(id: string, signal?: AbortSignal) { return Object.keys((await load(id, signal)).files).sort() },
   async snapshot(id: string, signal?: AbortSignal): Promise<Snapshot> {
     const { snapshot, files } = await load(id, signal)
     return { ...snapshot, state: 'completed' as const, file_count: Object.keys(files).length, error: null }
   },
   async readiness(id: string, signal?: AbortSignal): Promise<Readiness> {
-    return { ...(await load(id, signal)).snapshot, graph_analyzed: true, lexical_version: policy, vector_version: null, generation_configured: false }
+    return { ...(await load(id, signal)).snapshot, graph_analyzed: imported?.snapshot.snapshot_id !== id, lexical_version: policy, vector_version: null, generation_configured: false }
   },
   async summary(id: string, signal?: AbortSignal) { return (await load(id, signal)).summary },
   async nodes(id: string, filters: { kind: string; name: string; path: string; cursor: string | null }, signal?: AbortSignal): Promise<NodePage> {

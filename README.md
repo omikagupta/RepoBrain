@@ -9,13 +9,13 @@ what I think the code does?
 [Learn the codebase](docs/project-mastery-guide.md) ·
 [Read the benchmark](docs/research-report.md)
 
-The public demo runs in the browser on an approved, commit-pinned Tomli
-snapshot. It includes lexical search, dependency exploration, source
-browsing, and research results. It serves a fixed snapshot without an API, accounts,
-repository imports, or AI generation. The full local workspace adds public
-GitHub import, workspace-private ZIP import, preparation jobs, static project
-analysis, guided learning, bookmarks, and persistent conversations with an
-optional generation provider.
+The public demo runs in your browser without a RepoBrain backend or account.
+Open Tomli to try keyword search, dependency exploration, and source browsing,
+or import a bounded selection of Python files from a supported public GitHub
+repository for keyword search and source browsing. Imports last for the
+current tab. The full local workspace adds persistent projects, private ZIP
+import, static analysis, guided learning, bookmarks, and optional AI
+conversations. See the [Pages guide](docs/pages-demo.md).
 
 ```mermaid
 flowchart LR

@@ -36,10 +36,11 @@ export function LandingPage({ wordmark }: { wordmark: React.ReactNode }) {
         <h1>Understand code.<br />Beyond the file.</h1>
         <p>RepoBrain connects Python source, dependency graphs, and retrieval evidence so you can explore how a repository fits together.</p>
         <div className="product-actions">
-          <Link to="/workbench" className="button primary">Launch Workbench <ArrowRight size={16} /></Link>
+          <Link to="/import" className="button primary">Explore a GitHub repository <ArrowRight size={16} /></Link>
+          <Link to="/workbench" className="button quiet">Launch Workbench</Link>
           <a className="button quiet" href={repo}><Github size={16} /> View GitHub</a>
         </div>
-        <small>The public interactive demo runs in your browser on a pinned Tomli snapshot.</small>
+        <small>Import a small public Python repository or open Tomli instantly.</small>
         </div>
         <figure><img src={searchScreenshot} alt="RepoBrain workbench showing ranked code search results and highlighted Tomli source" fetchPriority="high" /><figcaption>Code search in the full RepoBrain workbench</figcaption></figure>
       </section>
@@ -67,7 +68,7 @@ export function LandingPage({ wordmark }: { wordmark: React.ReactNode }) {
           <li><h3>Explore the evidence</h3><p>The React and Cytoscape.js workbench displays ranked excerpts, graph neighborhoods and pinned source links.</p></li>
         </ol>
         <p className="product-stack">React · TypeScript · Cytoscape.js · FastAPI · PostgreSQL · pgvector</p>
-        <p>The Pages demo uses the same workbench with browser-side lexical search and exported source and graph data. Ingestion, vector-based retrieval and AI answers require the full application.</p>
+        <p>The Pages demo uses the same workbench with browser-side lexical search and exported source and graph data. Browser imports support keyword search and source browsing. Project preparation, vector-based retrieval and AI answers require the full application.</p>
       </section>
       <section className="product-band"><div className="product-wrap product-research">
         <div><p className="product-label">Research and evaluation</p><h2>What graph expansion changed</h2></div>

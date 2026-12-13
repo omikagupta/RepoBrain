@@ -15,7 +15,8 @@ import { WorkspacePage } from './features/workspace'
 import { SourcePage } from './features/source'
 import { ResearchPage } from './features/research'
 import { useDemo } from './features/demo'
-import { publicDemo } from './api/pages'
+import { importedSnapshot, publicDemo } from './api/pages'
+import { GitHubImportPage } from './features/githubImport'
 import { LandingPage } from './features/landing'
 import { ProjectsPage } from './features/projects'
 import { Understander } from './features/understanding'
@@ -88,8 +89,9 @@ function Shell({ snapshot, id, children }: { snapshot?: Snapshot; id?: string; c
           <NavLink to="/projects" aria-label="Projects"><GitFork size={17} /><span>Projects</span></NavLink>
           <NavLink to="/conversations" aria-label="Conversation library"><BookOpen size={17} /><span>Conversation library</span></NavLink>
         </>}
+        {publicDemo && <NavLink to="/import" aria-label="Explore a GitHub repository"><GitFork size={17} /><span>Explore a GitHub repository</span></NavLink>}
         {id && <div className="nav-section">EXPLORE SNAPSHOT</div>}
-        {id && items.filter(({ key }) => key !== 'research' && (key !== 'answers' || (!demo.readOnly && !snapshot?.source_digest))
+        {id && items.filter(({ key }) => key !== 'research' && (key !== 'graph' || id !== importedSnapshot()?.snapshot.snapshot_id) && (key !== 'answers' || (!demo.readOnly && !snapshot?.source_digest))
           && (!['understanding', 'learning'].includes(key) || !demo.readOnly)).map(({ key, label, icon: Icon }) => {
           return <NavLink key={key} to={'/snapshots/' + id + '/' + key} end aria-label={label} title={label}><Icon size={17} /><span>{label}</span></NavLink>
         })}
@@ -108,7 +110,7 @@ function Shell({ snapshot, id, children }: { snapshot?: Snapshot; id?: string; c
           }}>{theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}</button></div>
       </header>
       <main id="workspace-main" className="main" tabIndex={-1}>
-        {publicDemo && <p className="notice">Public interactive demo · Search Tomli, follow dependencies, and read source. Imports, AI, and saved work require the local app. <a href={import.meta.env.BASE_URL + 'TOMLI-LICENSE.txt'}>Tomli license</a></p>}
+        {publicDemo && <p className="notice">Public interactive demo · Import a small public Python repository for search and source browsing. Tomli includes a prepared dependency graph. AI and saved work require the local app. <a href={import.meta.env.BASE_URL + 'TOMLI-LICENSE.txt'}>Tomli license</a></p>}
         {children}
       </main>
     </div>
@@ -134,6 +136,7 @@ function SnapshotRoute() {
   if (!approved) return <Shell>{demo.loading ? <Busy>Loading snapshots</Busy> : demo.error
     ? <ErrorNotice error={demo.error} />
     : <Empty>This snapshot is not available in the demo.</Empty>}</Shell>
+  if (page === 'graph' && importedSnapshot()?.snapshot.snapshot_id === snapshotId) return <Shell snapshot={record} id={snapshotId}><Empty>Dependency analysis is unavailable for browser imports. Try Code search or open Tomli.</Empty></Shell>
   if (page !== 'repository' && !items.some((item) => item.key === page)) return <Navigate replace to={'/snapshots/' + snapshotId + '/overview'} />
   return <Shell snapshot={record} id={snapshotId}>
     {snapshot.isError && <ErrorNotice error={snapshot.error} />}
@@ -155,6 +158,7 @@ function SnapshotRoute() {
 }
 function Home() {
   const demo = useDemo()
+  if (publicDemo && demo.snapshots[0]) return <Navigate replace to={'/snapshots/' + demo.snapshots[0].snapshot_id + '/overview'} />
   if (demo.snapshots.length === 1) return <Navigate replace to={'/snapshots/' + demo.snapshots[0].snapshot_id + '/overview'} />
   if (!demo.readOnly && !publicDemo) return <Shell><WorkspaceDashboard />{hosted && <WorkspacePage />}</Shell>
   return <Shell><div className="page-stack"><Heading eyebrow="Workspace" title="Repositories">Open a pinned source snapshot.</Heading><Link className="button primary self-start" to="/repositories">Open repository workspace <ArrowRight size={16} /></Link></div></Shell>
@@ -162,6 +166,7 @@ function Home() {
 export function App() {
   const routes = <Routes><Route path="/" element={publicDemo ? <LandingPage wordmark={wordmark} /> : <Home />} />
     {publicDemo && <Route path="/workbench" element={<Home />} />}
+    {publicDemo && <Route path="/import" element={<Shell><GitHubImportPage /></Shell>} />}
     {!publicDemo && <Route path="/projects" element={<Shell><ProjectsPage /></Shell>} />}
     {!publicDemo && <Route path="/conversations" element={<Shell><SessionLibrary /></Shell>} />}
     <Route path="/repositories" element={<Shell><RepositoryPage /></Shell>} />

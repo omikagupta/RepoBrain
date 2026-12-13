@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { FileCode2, Folder, Search } from 'lucide-react'
 import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
+import { pages, publicDemo } from '../api/pages'
 import { api } from '../api/client'
 import { Busy, Empty, ErrorNotice, EvidencePanel, Heading } from '../ui'
 import { useDemo } from './demo'
@@ -19,10 +20,14 @@ export function SourcePage({ id }: { id: string }) {
   const ready = useQuery({
     queryKey: ['snapshot', id, 'readiness'], queryFn: ({ signal }) => api.readiness(id, signal),
   })
+  const publicFiles = useQuery({
+    queryKey: ['snapshot', id, 'browser-files'],
+    queryFn: ({ signal }) => pages.files(id, signal), enabled: publicDemo,
+  })
   const files = useQuery({
     queryKey: ['snapshot', id, 'source-files', cursor],
     queryFn: ({ signal }) => api.nodes(id, { kind: 'module', name: '', path: '', cursor }, signal),
-    enabled: ready.data?.graph_analyzed === true,
+    enabled: !publicDemo && ready.data?.graph_analyzed === true,
   })
   const source = useQuery({
     queryKey: ['snapshot', id, 'source-window', selected, start],
@@ -36,7 +41,7 @@ export function SourcePage({ id }: { id: string }) {
   const data = source.data
   const lastLine = data?.actual_range.end_line
   const folders = new Map<string, string[]>()
-  for (const file of [...new Set(files.data?.items.map((item) => item.path))].sort()) {
+  for (const file of publicFiles.data ?? [...new Set(files.data?.items.map((item) => item.path))].sort()) {
     const folder = file.includes('/') ? file.slice(0, file.lastIndexOf('/')) : ''
     const siblings = folders.get(folder)
     if (siblings) siblings.push(file)
@@ -51,16 +56,16 @@ export function SourcePage({ id }: { id: string }) {
           <label className="field">Exact file path<input required maxLength={1024} value={path} onChange={(e) => setPath(e.target.value)} placeholder="src/package/module.py" /></label>
           <button type="submit"><Search size={15} /> Open file</button>
         </form>
-        {files.isError && <ErrorNotice error={files.error} />}
-        {files.data && <><div className="file-tree">
+        {(files.isError || publicFiles.isError) && <ErrorNotice error={files.error ?? publicFiles.error} />}
+        {(files.data || publicFiles.data) && <><div className="file-tree">
           {[...folders].map(([folder, paths]) => <details key={folder} open>
             <summary><Folder size={15} /><code>{folder || 'Repository root'}</code></summary>
             <ul className="node-list">{paths.map((file) => <li key={file}><button type="button" title={file} aria-label={file} aria-pressed={selected === file} onClick={() => open(file)}><FileCode2 size={14} /><code>{file.split('/').at(-1)}</code></button></li>)}</ul>
           </details>)}
-        </div><div className="pager">
+        </div>{files.data && <div className="pager">
           <button type="button" disabled={!cursor} onClick={() => setCursor(null)}>First page</button>
           <button type="button" disabled={!files.data.next_cursor} onClick={() => setCursor(files.data.next_cursor)}>Next</button>
-        </div></>}
+        </div>}</>}
       </section>
       <section className="stack" aria-label="Source viewer">
         {!selected && <Empty>Choose a file or enter its repository-relative path.</Empty>}

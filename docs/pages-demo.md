@@ -4,7 +4,7 @@ The GitHub Pages build is a static educational edition of the same React
 workspace. The default route opens the product landing page. Select
 **Launch Workbench** to open the demo, or use the workbench sidebar to return.
 Bookmarkable workbench links use hash routes under `/RepoBrain/`.
-The workbench loads one approved snapshot of `hukkin/tomli` at
+The instant demo loads an approved snapshot of `hukkin/tomli` at
 `43a86ade8b795c6ef9b4ec53372a607cd1ed426f`. The workspace reads a bundled
 export of 14 Python files, 94 graph nodes and 101 directed edges. Each source
 file was taken from the pinned public GitHub archive and checked against its
@@ -18,8 +18,8 @@ These scores are specific to the demo. The Research & Evaluation page shows
 the separate frozen benchmark of the original retrieval methods.
 
 The demo includes graph neighborhoods, pinned source links, and line windows.
-It has no ingestion, sign-in, database connection, vector search, hybrid
-search, graph-enhanced search, or answer generation. The regular FastAPI,
+It also supports bounded browser imports. Sign-in, database connections, vector,
+hybrid and graph-enhanced search, and answer generation stay in the full stack. The regular FastAPI,
 PostgreSQL, hosted-auth, and local AI profiles retain their existing builds.
 
 ## Verify locally
@@ -61,3 +61,34 @@ The expected project URL is
 Verify the actual URL from the deployment job after publication. Public
 GitHub Pages uses the existing GitHub repository and requires no separate
 hosting account, database, domain purchase, or paid API.
+
+
+## Import a public Python repository
+
+Choose **Explore a GitHub repository**, paste its GitHub repository URL, and
+optionally enter a branch, tag, or commit. The importer resolves it to a commit,
+reads the Git tree, and inspects the license for that version. It reads eligible
+source from GitHub's raw file host and checks each file against the pinned Git
+blob hash before retaining it. Search and Source Explorer use the same
+browser-side workbench as Tomli. The import overview reports coverage,
+exclusions, and the pinned license notice.
+
+The beta accepts MIT, BSD-2-Clause, BSD-3-Clause, Apache-2.0, and 0BSD
+classification. It selects regular UTF-8 Python files in path order and
+allows up to 10,000 tree entries, 40 source fetch attempts, 128 KiB per file,
+2 MiB retained source, and 30 seconds per import. Symlinks, submodules,
+unsupported files, and oversized entries are skipped. A truncated tree,
+failed verification, timeout, or cancelled request leaves any existing
+import available. Imports live in memory and clear on refresh. The workbench
+keeps one imported snapshot alongside the Tomli example.
+
+Anonymous GitHub quotas can be shared by users on the same network. Use the
+retry time shown when available or open Tomli. RepoBrain sends read-only
+requests directly to GitHub without credentials and treats downloaded content
+as text. It does not fetch submodules or run repository code. Repository-level
+license classification does not certify the terms of every individual file.
+Avoid redistributing imported source without checking the relevant notices.
+
+Imported projects support keyword search and source browsing. Tomli retains
+its prepared graph. Persistent projects, uploads, learning progress,
+semantic search and optional generation remain features of the local stack.
