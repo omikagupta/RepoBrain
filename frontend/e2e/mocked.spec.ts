@@ -23,6 +23,18 @@ test('skip link moves keyboard focus to the workspace', async ({ page }) => {
   await expect(page.getByRole('main')).toBeFocused()
 })
 
+test('shows exploration links after a snapshot is selected', async ({ page }) => {
+  await page.goto('/repositories')
+  const navigation = page.getByRole('navigation', { name: 'Workspace', exact: true })
+  await expect(navigation.getByRole('link', { name: 'Projects', exact: true })).toBeVisible()
+  await expect(navigation.getByRole('link', { name: 'Overview', exact: true })).toHaveCount(0)
+  await page.getByLabel('Snapshot UUID').fill(id)
+  await page.getByRole('button', { name: 'Open snapshot' }).click()
+  await navigation.getByRole('link', { name: 'Code search', exact: true }).click()
+  await expect(page.getByLabel('Retrieval mode')).toHaveValue('lexical')
+  await expect(page.getByText('Enter a function name or a word from the code to start searching.')).toBeVisible()
+})
+
 test('reopens a snapshot, switches snapshot and handles a missing index', async ({ page }) => {
   await page.goto('/repositories')
   await page.getByLabel('GitHub repository').fill('https://unsafe.example/repo')
@@ -40,7 +52,7 @@ test('reopens a snapshot, switches snapshot and handles a missing index', async 
   await page.getByRole('button', { name: 'Search', exact: true }).click()
   await expect(page.getByRole('alert')).toContainText('Build the vector index')
   await expect(page.getByRole('alert')).toContainText('fixture-request')
-  await page.getByRole('link', { name: 'Repository workspace' }).click()
+  await page.getByRole('link', { name: 'Snapshot tools' }).click()
   await page.getByLabel('Snapshot UUID').fill(second)
   await page.getByRole('button', { name: 'Open snapshot' }).click()
   await expect(page.getByRole('heading', { name: 'test/second' })).toBeVisible()
@@ -54,7 +66,7 @@ test('switches between prepared snapshots without showing mutation controls', as
   await page.getByLabel('Repository snapshot').selectOption(second)
   await expect(page.getByRole('heading', { name: 'test/second' })).toBeVisible()
   await expect(page.getByRole('link', { name: 'AI answers' })).toHaveCount(0)
-  await page.getByRole('link', { name: 'Repository workspace' }).click()
+  await page.getByRole('link', { name: 'Prepared repositories' }).click()
   await expect(page.getByRole('heading', { name: 'Prepared repositories' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Start ingestion' })).toHaveCount(0)
   await page.goto('/snapshots/9bdaf39e-b9e0-4acf-89a5-0bfcdda66f55/overview')
