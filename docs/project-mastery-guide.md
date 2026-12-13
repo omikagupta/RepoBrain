@@ -1,0 +1,76 @@
+# RepoBrain project mastery guide
+
+Start with the public Tomli demo to learn the reading workflow. Use the
+[local workspace](../README.md#run-the-repobrain-workspace) to study writes,
+authorization, and background work. Paths below are relative to the repository
+root. Route and storage descriptions are based on the implementation.
+
+## Navigation map
+
+For a new import, start at Projects. Snapshot tools is the manual route
+for opening an existing UUID, checking an ingestion, or importing source
+without the project preparation workflow. Code Search starts with keyword
+matching. The mode selector lets you choose an advanced ranking when its
+required indexes and model are available.
+
+| URL | Component in frontend/src | Purpose and controls |
+| --- | --- | --- |
+| / (Pages) | features/landing.tsx · LandingPage | Launch Workbench opens the pinned demo. Workflow selects a product illustration. GitHub opens the repository. |
+| /workbench (Pages) | app.tsx · Home | Opens the approved snapshot. Back to landing page returns to the product site. |
+| / (local or hosted) | features/workspaceDashboard.tsx · WorkspaceDashboard | Start an import, reopen a project or recent snapshot, resume learning, or reopen a conversation. Hosted mode adds WorkspacePage from features/workspace.tsx for workspace provisioning, logout and removal. |
+| /projects | features/projects.tsx · ProjectsPage | Search saved projects, submit a GitHub URL and ref, upload an enabled private ZIP, open completed work, rename, cancel, retry, or delete. |
+| /repositories and /snapshots/:id/repository | features/repository.tsx · RepositoryPage | Snapshot tools. Reopen by UUID or from recent history, or submit manual ingestion. In read-only mode it lists approved snapshots. |
+| /snapshots/:id and /snapshots/:id/overview | app.tsx · SnapshotRoute and features/repository.tsx · Overview | Confirm repository, pinned revision and graph/index readiness. Refresh reads existing markers. |
+| /snapshots/:id/understanding | features/understanding.tsx · Understander | Read observed imports, inventory and inferred entry points. Open citations, jump to learning, or explicitly request an eligible AI explanation. |
+| /snapshots/:id/learning | features/learning.tsx · Learning and GeneratedLesson | Select a unit and difficulty, navigate lessons, mark completion, resume or reset progress, open or remove bookmarks, and explicitly generate a lesson when enabled. |
+| /snapshots/:id/search | features/retrieval.tsx · SearchPage | Enter a query, select a supported ranking mode and result limit, submit or cancel, inspect excerpts, and open source or draft a question when permitted. |
+| /snapshots/:id/graph | features/graph.tsx · GraphPage | Filter by name, file and kind. Select a node, change direction, depth and relationship types, expand/collapse, fit/reset, find a directed path, inspect evidence or export the visible view. |
+| /snapshots/:id/source | features/source.tsx · SourcePage | Pick a file, inspect exact lines, open a pinned GitHub link where available, and save a line bookmark when writes are allowed. |
+| /snapshots/:id/answers | features/retrieval.tsx · SavedAnswers and Conversation | Open, create, rename or delete a session. Ask, cancel, retry, edit or regenerate the latest question, copy a result and inspect cited source. |
+| /conversations | features/sessionLibrary.tsx · SessionLibrary | Search, filter, sort, paginate, pin, archive/restore, reopen, and export individual sessions locally. |
+| /research and /snapshots/:id/research | features/research.tsx · ResearchPage | Read frozen measurements, uncertainty and limitations. |
+
+The shared shell in frontend/src/app.tsx switches snapshots with the repository
+selector, tracks the current page in breadcrumbs, and stores theme and sidebar
+preferences in the browser. Hosted authentication wraps routes in AuthBoundary
+in frontend/src/features/auth.tsx. Unknown routes return to the app entry.
+
+## Trace each feature
+
+Paths in the API column are relative to /api/v1. S means /snapshots/:id.
+Browser calls are in frontend/src/api/client.ts. Pages uses frontend/src/api/pages.ts
+to read approved static data for search, graph and source, with no mutation API.
+
+| Feature | HTTP calls | Handler and flow | Storage operations |
+| --- | --- | --- | --- |
+| Hosted access | Supabase Auth, GET/POST/DELETE /workspace, DELETE /workspace/repositories/:id and /workspace/account | src/repobrain/tenancy.py · authenticated validates via Tokens, protect checks workspace access, provision and remove handle lifecycle. | Read or write saas_users, workspaces and workspace_snapshots. usage_windows tracks quotas. |
+| Project intake | GET/POST /projects, GET /projects/:id, POST /projects/:id/rename, POST /projects/:id/jobs/:action, DELETE /projects/:id | src/repobrain/projects.py · list_projects, create_project, get_project, rename_project, change_job, delete_project. ProjectWorker.claim and prepare/process in project_worker.py claim jobs and prepare snapshots. | Insert/update projects and project_jobs. Ingestion persists repositories, repository_snapshots and source_files. Worker preparation writes graph and lexical artifacts. |
+| ZIP intake | GET /projects/upload-policy, POST /projects/upload | projects.py · upload_policy and upload_project validate policy and process an untrusted archive. | Store private snapshot and source rows alongside project/job state. Ownership gates use workspace links. |
+| Manual ingestion | POST /repositories/ingestions, GET /ingestions/:id | ingestion/routes.py calls IngestionService. useSnapshot in repository.tsx polls active jobs. | Read or persist repositories, repository_snapshots and source_files. |
+| Readiness and architecture | GET S/readiness, S/graph and S/understanding | search/readiness.py · readiness; graph/routes.py · graph_summary and understanding call graph/understanding.py · understand for static findings. | Read snapshot, source, graph and index markers. |
+| Lessons and bookmarks | GET/POST S/learning, POST S/learning/generate | learning.py · get_learning, change_learning and learning_state. answers/routes.py · generate_lesson calls answer_question for optional generation. | Read/upsert learning_progress and validate locations against source_files before writing source_bookmarks. |
+| Search | GET S/search/lexical, /vector, /hybrid or /graph-enhanced | search/routes.py · search, semantic_search, fused_search, graph_enhanced_search. Expansion reuses stored static edges. | Read source_chunks and search_indexes. Semantic modes read vector_indexes and chunk_embeddings. |
+| Graph and source | GET S/nodes, S/neighborhood and S/source | graph/routes.py · nodes, graph_neighborhood and source use graph/exploration.py. Graph Studio derives paths from bounded data and exports locally. | Read graph_nodes, graph_edges and source_files for the selected snapshot. |
+| AI answers | POST S/answer, S/conversation/answer, S/understanding/explanation, S/learning/generate | answers/routes.py · answer, follow_up, explain_project, generate_lesson and answer_question. Retrieve and materialize evidence, release the read transaction, invoke the configured provider, validate output and resolve citation IDs. | Read retrieval artifacts and source evidence. Standalone generation does not create a saved turn. |
+| Saved conversation | GET/POST S/sessions, GET/DELETE S/sessions/:chat, POST S/sessions/:chat/title, /organization and /turns, GET /session-library | answers/sessions.py · list_sessions, create_session, read_session, delete_session, rename_session, organize, create_turn and library. sessionExport downloads authorized data in the browser. | Read/update chat_sessions. A turn write requires a valid answer, matching revision and idempotency checks. |
+| Research | Static report data | ResearchPage renders committed benchmark values and limitations. | No database write. |
+
+## Interview practice and exercises
+
+| Topic | Explain in an interview | Practice in a disposable environment |
+| --- | --- | --- |
+| Import and worker | Why do commit pinning, leases and fencing solve different problems? A SHA pins content. A lease allows recovery and fencing prevents stale publication. | Trace a submitted project ID through claim, ingestion, analysis and index preparation. Explain which status survives a restart. |
+| ZIP and workspace | Why validate archive paths before storing them? Canonicalization prevents unsafe paths and ambiguous file identities. Ownership checks protect private snapshots on later reads. | Trace a ZIP policy check and identify the code that associates a private snapshot with its workspace. |
+| Understanding and learning | Which findings can the AST prove? Definitions and stored locations are observable. Entry points and reading order can be heuristics. | Follow one citation to the parser source and trace completion from the UI through change_learning. |
+| Search | Why use rank fusion? Lexical scores and cosine similarities have different scales. RRF combines rank positions. | Run the same identifier in two prepared retrieval modes and explain a ranking difference using the retrieved evidence. |
+| Graph and source | How does a bounded directed search differ from knowing no path exists? Limits can stop exploration before reaching a real connection. | Expand a graph near its display limit, open a node excerpt, and explain the difference between a directed import and a runtime call. |
+| Answers and sessions | Why validate citations before writing a turn? Failed output must leave history intact. Revision checks handle concurrent edits. | Use the deterministic browser fixture, reopen a cited turn, then trace create_turn and the expected-revision predicate. |
+| Auth and quotas | Why do JWT checks, object ownership and quotas all matter? They answer who is calling, what they can access and how much work they can trigger. | Read protect and one owner-scoped query. Locate the matching isolation test and explain its expected status. |
+| Research | What does a paired interval crossing zero imply here? The observed cross-file recall advantage is inconclusive on this preliminary dataset. | Read the frozen results and explain recall, latency and annotation limitations without claiming semantic answer accuracy. |
+
+For more questions see the [interview guide](interview-guide.md). The public
+Pages demo supports static Tomli search, source, graph and research. The local
+app adds persistent projects, learning and optional generation. Hosted
+generation and private ZIP imports remain disabled, and public full-stack
+deployment is blocked. Provider configuration is a capability signal, so
+generation can still time out or fail validation.

@@ -47,7 +47,7 @@ function useSubmission<T>(id: string, name: string, execute: (input: Submission,
 
 export function SearchPage({ id, canDraft = false }: { id: string; canDraft?: boolean }) {
   const [text, setText] = useState('')
-  const [mode, setMode] = useState<Mode>(hosted || publicDemo ? 'lexical' : 'hybrid')
+  const [mode, setMode] = useState<Mode>('lexical')
   const [limit, setLimit] = useState('10')
   const [selection, setSelection] = useState<string | null>(null)
   const request = useSubmission<SearchResponse>(id, 'search', (input, signal) => api.search(id, input.mode, input.text, input.limit, signal))
@@ -74,6 +74,7 @@ export function SearchPage({ id, canDraft = false }: { id: string; canDraft?: bo
     {request.running && <Busy>Searching pinned source</Busy>}
     {request.cancelled && <Empty>Search cancelled.</Empty>}
     {request.result.isError && <ErrorNotice error={request.result.error} />}
+    {!request.running && !request.result.isError && !results && !request.cancelled && <Empty>Enter a function name or a word from the code to start searching.</Empty>}
     {results && <section className="stack" aria-label="Search results">
       <div className="result-heading"><div><h2>{results.results.length} {results.results.length === 1 ? 'result' : 'results'}</h2><p className="muted">{submittedMode?.title} for “{results.query}”. Scores are specific to the selected mode.</p></div><Policies policy={results} /></div>
       {results.traversal?.truncated && <p className="notice">Graph expansion reached a server limit. Results include the bounded portion.</p>}

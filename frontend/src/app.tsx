@@ -81,23 +81,26 @@ function Shell({ snapshot, id, children }: { snapshot?: Snapshot; id?: string; c
       </label> : <Link className="repo-selector" to={repositoryRoute} aria-label="Switch repository" title="Switch repository">
         <GitFork size={16} /><span><small>Repository</small><strong>{snapshot?.repository ?? 'Choose a snapshot'}</strong></span><ChevronDown size={14} />
       </Link>}
-      <div className="nav-section">WORKSPACE</div>
       <nav id="workspace-navigation" aria-label="Workspace">
-        {!publicDemo && !demo.readOnly && <NavLink to="/" end><LayoutDashboard size={17} /><span>Project dashboard</span></NavLink>}
-        {!publicDemo && !demo.readOnly && <NavLink to="/conversations"><BookOpen size={17} /><span>Conversation library</span></NavLink>}
-        {items.filter(({ key }) => (key !== 'answers' || (!demo.readOnly && !snapshot?.source_digest))
+        {!publicDemo && !demo.readOnly && <>
+          <div className="nav-section">WORKSPACE</div>
+          <NavLink to="/" end aria-label="Project dashboard"><LayoutDashboard size={17} /><span>Project dashboard</span></NavLink>
+          <NavLink to="/projects" aria-label="Projects"><GitFork size={17} /><span>Projects</span></NavLink>
+          <NavLink to="/conversations" aria-label="Conversation library"><BookOpen size={17} /><span>Conversation library</span></NavLink>
+        </>}
+        {id && <div className="nav-section">EXPLORE SNAPSHOT</div>}
+        {id && items.filter(({ key }) => key !== 'research' && (key !== 'answers' || (!demo.readOnly && !snapshot?.source_digest))
           && (!['understanding', 'learning'].includes(key) || !demo.readOnly)).map(({ key, label, icon: Icon }) => {
-          const destination = id ? '/snapshots/' + id + '/' + key : key === 'research' ? '/research' : key === 'overview' ? '/' : ''
-          return destination ? <NavLink key={key} to={destination} end aria-label={label} title={label}><Icon size={17} /><span>{label}</span></NavLink>
-            : <span key={key} className="disabled-nav" aria-disabled="true"><Icon size={17} /><span>{label}</span></span>
+          return <NavLink key={key} to={'/snapshots/' + id + '/' + key} end aria-label={label} title={label}><Icon size={17} /><span>{label}</span></NavLink>
         })}
+        <NavLink to={id ? '/snapshots/' + id + '/research' : '/research'} aria-label="Research & evaluation"><FlaskConical size={17} /><span>Research &amp; evaluation</span></NavLink>
+        <NavLink to={id ? '/snapshots/' + id + '/repository' : '/repositories'} aria-label={demo.readOnly ? 'Prepared repositories' : 'Snapshot tools'} title="Open a prepared snapshot or use manual import"><BookOpen size={17} /><span>{demo.readOnly ? 'Prepared repositories' : 'Snapshot tools'}</span></NavLink>
+        {publicDemo && <Link to="/" aria-label="Back to landing page"><ArrowRight size={16} /><span>Back to landing page</span></Link>}
       </nav>
-      <div className="sidebar-foot">{publicDemo && <Link to="/" aria-label="Back to landing page" title="Back to landing page"><ArrowRight size={16} /><span>Back to landing page</span></Link>}<NavLink to={id ? '/snapshots/' + id + '/repository' : '/repositories'} aria-label="Repository workspace" title="Repository workspace"><BookOpen size={16} /><span>Repository workspace</span></NavLink></div>
     </aside>
     <div className="work-area">
       <header className="topbar"><nav aria-label="Breadcrumb" className="breadcrumb"><Link to={id ? '/snapshots/' + id + '/overview' : '/'}>{snapshot?.repository ?? 'Workspace'}</Link><ChevronRight size={13} className="separator" /><strong aria-current="page">{section}</strong></nav>
         <div className="row top-actions">{snapshot && <span className="commit-pill" title={snapshot.source_digest ?? snapshot.commit_sha}><GitBranch size={14} /><code>{(snapshot.source_digest ?? snapshot.commit_sha).slice(0, 12)}</code></span>}
-          {!demo.readOnly && <Link className="button quiet" to="/projects">Projects</Link>}
           <button className="icon-btn" aria-label={theme === 'dark' ? 'Use light theme' : 'Use dark theme'} type="button" onClick={() => {
             const next = theme === 'dark' ? 'light' : 'dark'
             setTheme(next)
@@ -105,7 +108,7 @@ function Shell({ snapshot, id, children }: { snapshot?: Snapshot; id?: string; c
           }}>{theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}</button></div>
       </header>
       <main id="workspace-main" className="main" tabIndex={-1}>
-        {publicDemo && <p className="notice">Public interactive demo · Browsing the pinned Tomli snapshot in your browser. No account or backend is required. <a href={import.meta.env.BASE_URL + 'TOMLI-LICENSE.txt'}>Tomli license</a></p>}
+        {publicDemo && <p className="notice">Public interactive demo · Search Tomli, follow dependencies, and read source. Imports, AI, and saved work require the local app. <a href={import.meta.env.BASE_URL + 'TOMLI-LICENSE.txt'}>Tomli license</a></p>}
         {children}
       </main>
     </div>

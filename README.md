@@ -6,6 +6,7 @@ what I think the code does?
 
 **[Launch the public educational demo](https://omikagupta.github.io/RepoBrain/)** ·
 [Run the full workspace locally](#run-the-repobrain-workspace) ·
+[Learn the codebase](docs/project-mastery-guide.md) ·
 [Read the benchmark](docs/research-report.md)
 
 The public demo runs in the browser on an approved, commit-pinned Tomli
