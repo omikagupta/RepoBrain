@@ -131,8 +131,7 @@ export function Overview({ snapshot }: { snapshot: Snapshot }) {
   const id = snapshot.snapshot_id
   const ready = useQuery({ queryKey: ['snapshot', id, 'readiness'], queryFn: ({ signal }) => api.readiness(id, signal), enabled: snapshot.state === 'completed' })
   const graph = useQuery({ queryKey: ['snapshot', id, 'summary'], queryFn: ({ signal }) => api.summary(id, signal), enabled: ready.data?.graph_analyzed === true })
-  const imported = importedSnapshot()
-  const coverage = imported?.snapshot.snapshot_id === id ? imported : undefined
+  const coverage = importedSnapshot(id)
   const metrics = [
     { title: 'Stored source files', value: snapshot.file_count, icon: FileCode2 },
     { title: 'Graph nodes', value: graph.data?.node_count, icon: Network },
@@ -145,13 +144,26 @@ export function Overview({ snapshot }: { snapshot: Snapshot }) {
       <ul>{Object.entries(coverage.skipped).map(([reason, count]) => <li key={reason}>{reason} · {count}</li>)}</ul>
       <p>License · {coverage.license.id} · <a href={'https://github.com/' + snapshot.repository + '/blob/' + snapshot.commit_sha + '/' + coverage.license.path.split('/').map(encodeURIComponent).join('/')}>Pinned license file</a></p>
       <details><summary>Read license notice</summary><pre className="wrap">{coverage.license.text}</pre></details>
-      <p>Dependency analysis is available in the Tomli demo. This import stays in this tab until refresh or replacement.</p>
+      <div className="row">
+        <Link className="button primary" to={'/snapshots/' + id + '/source'}>Start reading</Link>
+        <Link className="button quiet" to={'/snapshots/' + id + '/search'}>Find code</Link>
+        <Link className="button quiet" to={'/snapshots/' + id + '/graph'}>See connections</Link>
+      </div>
+      <details>
+        <summary>How connections were found</summary>
+        <p>Definitions and resolvable local imports come from reading the Python syntax. External or missing modules, ambiguous names, and unsupported syntax do not create guessed edges.</p>
+        <p>{coverage.analysis.summary.diagnostic_count} diagnostics. Showing up to {coverage.analysis.diagnostics.length}.</p>
+        <ul>{coverage.analysis.diagnostics.map((item, index) => <li key={index}>
+          <Link to={'/snapshots/' + id + '/source?' + new URLSearchParams({ path: item.path, line: String(item.line) })}>{item.path}:{item.line}</Link>
+          {' · '}{item.kind} · {item.detail}
+        </li>)}</ul>
+      </details>
     </section>}
     {!coverage && <div className="metrics">{metrics.map(({ title, value, icon: Icon }) => <div className="metric" key={title}><div><Icon size={17} />{title}</div><strong>{value === undefined ? '—' : value.toLocaleString()}</strong></div>)}</div>}
     <div className="columns">
       <section className="panel"><div className="panel-title"><Database size={17} /><h2>Snapshot readiness</h2><button type="button" className="quiet" disabled={snapshot.state !== 'completed'} onClick={() => { void ready.refetch(); if (graph.data) void graph.refetch() }}><RefreshCw size={15} /> Refresh</button></div>
         <dl className="readiness"><div><dt>Ingestion</dt><dd className={'badge ' + snapshot.state}>{snapshot.state}</dd></div>
-          <div><dt>Graph analysis</dt><dd>{coverage ? 'Unavailable for browser imports' : ready.data ? (ready.data.graph_analyzed ? 'Ready' : 'Required') : '—'}</dd></div>
+          <div><dt>Graph analysis</dt><dd>{ready.data ? (ready.data.graph_analyzed ? 'Ready' : 'Required') : '—'}</dd></div>
           <div><dt>Lexical index</dt><dd>{ready.data?.lexical_version ? <><strong>Ready</strong> <code>{ready.data.lexical_version}</code></> : ready.data ? 'Required' : '—'}</dd></div>
           <div><dt>Vector index</dt><dd>{hosted || coverage ? 'Unavailable' : ready.data?.vector_version ? <><strong>Ready</strong> <code>{ready.data.vector_version}</code></> : ready.data ? 'Required' : '—'}</dd></div>
         </dl>
@@ -167,7 +179,7 @@ export function Overview({ snapshot }: { snapshot: Snapshot }) {
           <dt>Snapshot UUID</dt><dd><code>{id}</code></dd></dl>
         <div className="list shortcuts">
           <Link to={'/snapshots/' + id + '/search'}><Search size={17} />Search source<ArrowRight size={15} /></Link>
-          {!coverage && <Link to={'/snapshots/' + id + '/graph'}><Network size={17} />Explore dependencies<ArrowRight size={15} /></Link>}
+          <Link to={'/snapshots/' + id + '/graph'}><Network size={17} />Explore dependencies<ArrowRight size={15} /></Link>
           <Link to={'/snapshots/' + id + '/source'}><FileCode2 size={17} />Browse source<ArrowRight size={15} /></Link>
           {!demo.readOnly && <>
             <Link to={'/snapshots/' + id + '/understanding'}><BookOpen size={17} />Understand the project<ArrowRight size={15} /></Link>

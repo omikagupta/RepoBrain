@@ -1,5 +1,6 @@
 import type { GraphEdge, GraphNode, GraphSummary, Identity, Neighborhood, NodePage, Readiness, SearchResponse, Snapshot, SourceWindow } from './contracts'
-import type { ImportedSnapshot } from './githubImport'
+import type { BrowserSnapshot } from './browserAnalysis'
+import { restoreBrowserSnapshots } from './browserStorage'
 import { sourceLines } from './validation'
 
 export const publicDemo = import.meta.env.MODE === 'pages'
@@ -12,16 +13,30 @@ interface SnapshotBundle {
   files: Record<string, { text: string; sha256: string }>
 }
 
-let imported: ImportedSnapshot | undefined
-export function importedSnapshot() { return imported }
-export function keepImportedSnapshot(value: ImportedSnapshot) { imported = value }
+let imported: BrowserSnapshot[] = []
+let storageIssue: string | null = null
+let restoring: Promise<void> | undefined
+
+export function importedSnapshot(id: string) { return imported.find(item => item.snapshot.snapshot_id === id) }
+export function browserLibrary() { return { snapshots: imported, storageIssue } }
+export function refreshBrowserLibrary() {
+  restoring = restoreBrowserSnapshots().then(({ records, invalid }) => {
+    imported = records
+    storageIssue = invalid ? 'Some stored snapshots could not be reopened. Re-import them or clear browser storage.' : null
+  }).catch(() => {
+    storageIssue = 'Browser storage is unavailable. You can still open the Tomli demo.'
+  })
+  return restoring
+}
+function restoreLibrary() { return restoring ?? refreshBrowserLibrary() }
 
 async function load(id?: string, signal?: AbortSignal): Promise<SnapshotBundle> {
-  if (imported && id === imported.snapshot.snapshot_id) {
+  if (id && publicDemo) await restoreLibrary()
+  const saved = id ? importedSnapshot(id) : undefined
+  if (saved) {
     signal?.throwIfAborted()
-    const { snapshot, files } = imported
-    return { snapshot, files, nodes: [], edges: [],
-      summary: { ...snapshot, analyzed_files: 0, node_count: 0, edge_count: 0, diagnostic_count: 0, supported_relationships: [] } }
+    const { snapshot, files, analysis } = saved
+    return { snapshot, files, ...analysis }
   }
   const { default: data } = await import('../../pages-data/snapshot.json')
   signal?.throwIfAborted()
@@ -42,7 +57,9 @@ const hash = async (value: string) => Array.from(new Uint8Array(await crypto.sub
 export const pages = {
   async manifest(signal?: AbortSignal) {
     const tomli = (await load(undefined, signal)).snapshot
-    return imported ? [tomli, imported.snapshot] : [tomli]
+    await restoreLibrary()
+    signal?.throwIfAborted()
+    return [tomli, ...imported.map(item => item.snapshot)]
   },
   async files(id: string, signal?: AbortSignal) { return Object.keys((await load(id, signal)).files).sort() },
   async snapshot(id: string, signal?: AbortSignal): Promise<Snapshot> {
@@ -50,7 +67,7 @@ export const pages = {
     return { ...snapshot, state: 'completed' as const, file_count: Object.keys(files).length, error: null }
   },
   async readiness(id: string, signal?: AbortSignal): Promise<Readiness> {
-    return { ...(await load(id, signal)).snapshot, graph_analyzed: imported?.snapshot.snapshot_id !== id, lexical_version: policy, vector_version: null, generation_configured: false }
+    return { ...(await load(id, signal)).snapshot, graph_analyzed: true, lexical_version: policy, vector_version: null, generation_configured: false }
   },
   async summary(id: string, signal?: AbortSignal) { return (await load(id, signal)).summary },
   async nodes(id: string, filters: { kind: string; name: string; path: string; cursor: string | null }, signal?: AbortSignal): Promise<NodePage> {

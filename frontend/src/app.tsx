@@ -15,7 +15,7 @@ import { WorkspacePage } from './features/workspace'
 import { SourcePage } from './features/source'
 import { ResearchPage } from './features/research'
 import { useDemo } from './features/demo'
-import { importedSnapshot, publicDemo } from './api/pages'
+import { publicDemo } from './api/pages'
 import { GitHubImportPage } from './features/githubImport'
 import { LandingPage } from './features/landing'
 import { ProjectsPage } from './features/projects'
@@ -91,7 +91,7 @@ function Shell({ snapshot, id, children }: { snapshot?: Snapshot; id?: string; c
         </>}
         {publicDemo && <NavLink to="/import" aria-label="Explore a GitHub repository"><GitFork size={17} /><span>Explore a GitHub repository</span></NavLink>}
         {id && <div className="nav-section">EXPLORE SNAPSHOT</div>}
-        {id && items.filter(({ key }) => key !== 'research' && (key !== 'graph' || id !== importedSnapshot()?.snapshot.snapshot_id) && (key !== 'answers' || (!demo.readOnly && !snapshot?.source_digest))
+        {id && items.filter(({ key }) => key !== 'research' && (key !== 'answers' || (!demo.readOnly && !snapshot?.source_digest))
           && (!['understanding', 'learning'].includes(key) || !demo.readOnly)).map(({ key, label, icon: Icon }) => {
           return <NavLink key={key} to={'/snapshots/' + id + '/' + key} end aria-label={label} title={label}><Icon size={17} /><span>{label}</span></NavLink>
         })}
@@ -110,7 +110,7 @@ function Shell({ snapshot, id, children }: { snapshot?: Snapshot; id?: string; c
           }}>{theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}</button></div>
       </header>
       <main id="workspace-main" className="main" tabIndex={-1}>
-        {publicDemo && <p className="notice">Public interactive demo · Import a small public Python repository for search and source browsing. Tomli includes a prepared dependency graph. AI and saved work require the local app. <a href={import.meta.env.BASE_URL + 'TOMLI-LICENSE.txt'}>Tomli license</a></p>}
+        {publicDemo && <p className="notice">Public interactive demo · Import a small public Python repository for search and source browsing. Explore the connections Tree-sitter finds in imported Python files. AI and synced workspace features require the full application. <a href={import.meta.env.BASE_URL + 'TOMLI-LICENSE.txt'}>Tomli license</a></p>}
         {children}
       </main>
     </div>
@@ -135,8 +135,7 @@ function SnapshotRoute() {
   if (!uuidPattern.test(snapshotId)) return <Shell><Empty>This snapshot link has an invalid UUID.</Empty></Shell>
   if (!approved) return <Shell>{demo.loading ? <Busy>Loading snapshots</Busy> : demo.error
     ? <ErrorNotice error={demo.error} />
-    : <Empty>This snapshot is not available in the demo.</Empty>}</Shell>
-  if (page === 'graph' && importedSnapshot()?.snapshot.snapshot_id === snapshotId) return <Shell snapshot={record} id={snapshotId}><Empty>Dependency analysis is unavailable for browser imports. Try Code search or open Tomli.</Empty></Shell>
+    : <Empty>This snapshot is not available in the demo. If browser storage was cleared, import it again.</Empty>}</Shell>
   if (page !== 'repository' && !items.some((item) => item.key === page)) return <Navigate replace to={'/snapshots/' + snapshotId + '/overview'} />
   return <Shell snapshot={record} id={snapshotId}>
     {snapshot.isError && <ErrorNotice error={snapshot.error} />}
