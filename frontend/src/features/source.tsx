@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
-import { FileCode2, Folder, Search } from 'lucide-react'
+import { FileCode2, Folder, Network, Search } from 'lucide-react'
 import { useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { pages, publicDemo } from '../api/pages'
 import { api } from '../api/client'
 import { Busy, Empty, ErrorNotice, EvidencePanel, Heading } from '../ui'
@@ -48,7 +48,7 @@ export function SourcePage({ id }: { id: string }) {
     else folders.set(folder, [file])
   }
   return <div className="page-stack">
-    <Heading eyebrow="Snapshot" title="Source explorer">Read files from the pinned commit.</Heading>
+    <Heading eyebrow="Snapshot" title="Source explorer">Choose a file to read its numbered lines at the saved commit.</Heading>
     <div className="graph-layout">
       <section className="panel">
         <div className="panel-title"><FileCode2 size={16} /><h2>Source files</h2></div>
@@ -71,7 +71,13 @@ export function SourcePage({ id }: { id: string }) {
         {!selected && <Empty>Choose a file or enter its repository-relative path.</Empty>}
         {selected && source.isPending && <Busy>Loading source</Busy>}
         {source.isError && <ErrorNotice error={source.error} />}
-        {data && <EvidencePanel evidence={data} path={data.path} start={data.actual_range.start_line} end={lastLine ?? null} lines={data.lines} url={data.permalink} />}
+        {data && <EvidencePanel evidence={data} path={data.path} start={data.actual_range.start_line} end={lastLine ?? null} lines={data.lines} url={data.permalink}>
+          {publicDemo && <div className="pad">
+            <Link className="button quiet" to={'/snapshots/' + id + '/graph?' + new URLSearchParams({ file: data.path })}>
+              <Network size={16} />See this file in the graph
+            </Link>
+          </div>}
+        </EvidencePanel>}
         {!demo.readOnly && data?.actual_range.start_line != null && lastLine != null &&
           <form key={data.path + ':' + start} className="panel pad row" onSubmit={(event) => {
             event.preventDefault()

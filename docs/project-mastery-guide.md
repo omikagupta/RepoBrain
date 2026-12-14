@@ -76,6 +76,34 @@ deployment is blocked. Provider configuration is a capability signal, so
 generation can still time out or fail validation.
 
 
+## Public sample and workbench
+
+Start on the homepage with **Explore a sample project** or **Import a GitHub
+repository**. The sample is Tomli at the pinned commit in
+frontend/pages-data/snapshot.json. There is no login or backend dependency
+for this path.
+
+1. LandingPage in frontend/src/features/landing.tsx renders SamplePreview
+   from frontend/src/features/sampleWorkspace.tsx. Its Source tab displays
+   numbered lines from parse_value, Connections lists saved imports with
+   source links, and Search runs the browser keyword matcher as you submit
+   queries. useSample reads the prepared identity, graph and source through
+   frontend/src/api/pages.ts. The preview and SampleOverview share its cached
+   data.
+2. On the overview, **Read the parser** opens a pinned file and line,
+   **Follow parser imports** opens the selected module in the existing graph,
+   and **Search for parse_value** fills the existing search form. Submit the
+   search to load matches. Source Explorer links back to a graph filtered to
+   the displayed file. Refresh a linked source or graph view to check how
+   the path, line and selected node are represented in the URL.
+3. useWorkbenchTheme in frontend/src/features/workbenchTheme.ts shares
+   the local theme preference between the homepage and workbench. The
+   browser workbench uses the same routes and data adapters after import.
+
+Try reading an import in the sample before opening the project documentation.
+Compare the graph’s match with the actual source line and explain what it
+establishes about the saved files.
+
 ## Browser import and analysis
 
 1. Open **Explore a GitHub repository**. GitHubImportPage in
