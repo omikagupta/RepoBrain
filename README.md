@@ -1,78 +1,51 @@
 # RepoBrain
 
-RepoBrain helps developers answer a practical question when they inherit a
-Python codebase: where should I start reading, and which source supports
-what I think the code does?
+RepoBrain helps developers explore unfamiliar codebases by finding where code is defined, showing static dependencies, and linking back to exact source lines at a pinned commit.
 
-**[Launch the public educational demo](https://omikagupta.github.io/RepoBrain/)** ·
-[Run the full workspace locally](#run-the-repobrain-workspace) ·
-[Learn the codebase](docs/project-mastery-guide.md) ·
-[Read the benchmark](docs/research-report.md)
+**[Try the public demo](https://omikagupta.github.io/RepoBrain/)** · [Run locally](#run-the-repobrain-workspace) · [Engineering audit](docs/engineering-release-review.md) · [Mastery guide](docs/project-mastery-guide.md)
 
-The public demo runs in your browser without a RepoBrain backend or account.
-Open Tomli to try keyword search, dependency exploration, and source browsing,
-or import a bounded selection of Python, JavaScript, TypeScript, Java, C or C++ files from a supported public GitHub
-repository for keyword search, source browsing, and static dependency
-exploration. Up to five completed imports can be reopened in the same browser. The full local workspace adds persistent projects, private ZIP
-import, static analysis, guided learning, bookmarks, and optional AI
-conversations. See the [Pages guide](docs/pages-demo.md).
+Open **Explore a sample project** for Tomli. Read the parser, follow an import,
+or search for `parse_value`. **Import a GitHub repository** runs the same
+reading workflow on a bounded set of public Python, JavaScript, TypeScript,
+Java, C or C++ files. It needs no account, API key or RepoBrain backend.
 
-```mermaid
+![Public RepoBrain homepage with live Tomli source preview](docs/milestone-6/after-home-1440.png)
+
+[Public source explorer](docs/milestone-6/after-source.png) · [Public dependency graph](docs/milestone-6/after-graph.png) · [Public keyword search](docs/milestone-6/after-search.png) · [Local cited answer](docs/screenshots/answer.png)
+
+| | Public browser demo | Local/private full stack |
+| --- | --- | --- |
+| Input | Prepared Tomli or a bounded public GitHub import | Persistent Python projects and eligible local private ZIP imports |
+| Explore | Guided reading, pinned source, keyword search and static neighborhoods | Adds Graph Studio paths/export, learning progress, bookmarks and four retrieval modes |
+| Storage and AI | IndexedDB in the current browser; no AI provider | PostgreSQL; optional local-operator generation with citation validation |
+
+The public graph describes declarations and supported static relationships
+among retained files. Incomplete coverage, unsupported syntax, and runtime
+behavior limit what a graph can establish.
+
+## System architecture
+
+~~~mermaid
 flowchart LR
-    Public["Public Pages demo"] --> Bundle["Approved Tomli bundle"]
-    Workspace["React workbench"] --> API["FastAPI"]
-    API --> Worker["Bounded ingestion and AST analysis"]
+    Web["GitHub Pages · React + TypeScript"] --> GitHub["Public GitHub API · commit and blob hashes"]
+    Web --> Sample["Shipped Tomli snapshot"]
+    GitHub --> WASM["Web Worker · Tree-sitter WASM"]
+    WASM --> Browser["IndexedDB · source and graph"]
+    Browser --> Web
+    Local["Local React + Cytoscape.js"] --> API["FastAPI · Python 3.12"]
+    API --> Worker["Ingestion and AST workers"]
     Worker --> DB["PostgreSQL + pgvector"]
-    API --> Retrieval["Lexical, vector, RRF, graph-enhanced"]
-    Retrieval --> DB
-    Retrieval --> Answer["Evidence validation"]
-    Answer --> Provider["Optional generation provider"]
-    Answer --> API
-```
+    API --> DB
+    API --> Provider["Optional generation provider"]
+~~~
 
-Start with the [local workspace setup](#run-the-repobrain-workspace), follow
-the [demo script](docs/demo-script.md), or read the
-[preliminary research report](docs/research-report.md).
-
-The local SaaS authentication profile and its access model are documented in
-[hosted identity and workspace isolation](docs/saas-auth.md).
-See the [zero-cost deployment runbook](docs/saas-deployment.md) for the
-local verification results and live-provider approval gates.
-
-![RepoBrain snapshot overview with graph and index readiness](docs/screenshots/overview.png)
-
-[Code search](docs/screenshots/search.png) ·
-[Graph Studio](docs/screenshots/graph.png) ·
-[Dependency explorer in dark mode](docs/screenshots/graph-dark.png) ·
-[Source explorer](docs/screenshots/source.png) ·
-[Research and evaluation](docs/screenshots/research.png) ·
-[Mobile overview](docs/screenshots/mobile-overview.png)
-
-The overview, search, graph and source screenshots show a prepared
-`hukkin/tomli` snapshot. The [cited answer screenshot](docs/screenshots/answer.png)
-comes from a separate local demonstration. See the [demo script](docs/demo-script.md)
-for a repeatable fixture run and the [technical interview guide](docs/interview-guide.md)
-for design decisions and trade-offs.
-
-## Explore a snapshot
-
-Switch between prepared snapshots, check ingestion and index readiness,
-search across four retrieval modes, and inspect directed dependency
-neighborhoods. Search results and graph nodes link into the source explorer.
-Source links pin the file and line range to the selected Git commit.
-
-Lexical retrieval uses PostgreSQL full-text search. Vector retrieval ranks
-chunks by cosine similarity. Hybrid search combines the two rankings with
-reciprocal rank fusion. Graph-enhanced search adds bounded dependency
-expansion and reports the path that contributed each result. The local
-operator profile can also generate cited answers when a provider is configured.
-
-- **Project Understander and Learning** present static findings, cite source,
-  and save lesson progress and bookmarks in the full workspace.
-- **Graph Studio** browses bounded static neighborhoods and directed paths.
-  It can export a visible view as PNG, SVG, or JSON.
-- **AI Conversations** save validated turns in PostgreSQL. Search, pin,
-  archive, and export saved sessions from the conversation library.
+Keyword matching in the browser runs on saved text. The local Python
+pipeline uses PostgreSQL full-text retrieval and pgvector cosine similarity.
+Reciprocal rank fusion combines ranks from both indexes, and bounded graph
+expansion can add related evidence. The local backend validates citation IDs
+against supplied source and enforces access to snapshots. See
+[architecture](docs/architecture.md), [browser limits](docs/pages-demo.md)
+and [testing commands](#run-checks).
 
 ## What the benchmark found
 

@@ -7,7 +7,8 @@ root. Route and storage descriptions are based on the implementation.
 
 ## Navigation map
 
-For a new import, start at Projects. Snapshot tools is the manual route
+On Pages, start at **Explore a sample project** or **Import a GitHub repository**.
+In the local full stack, start at Projects. Snapshot tools is the manual route
 for opening an existing UUID, checking an ingestion, or importing source
 without the project preparation workflow. Code Search starts with keyword
 matching. The mode selector lets you choose an advanced ranking when its
@@ -15,12 +16,13 @@ required indexes and model are available.
 
 | URL | Component in frontend/src | Purpose and controls |
 | --- | --- | --- |
-| / (Pages) | features/landing.tsx · LandingPage | Launch Workbench opens the pinned demo. Workflow selects a product illustration. GitHub opens the repository. |
+| / (Pages) | features/landing.tsx · LandingPage; features/sampleWorkspace.tsx · SamplePreview | Open the sample or import a repository. Preview real numbered source, stored imports and keyword matches. |
+| /import (Pages) | features/githubImport.tsx · GitHubImportPage | Import a supported public repository and optional ref, cancel analysis, reopen a saved snapshot or delete browser-local data. |
 | /workbench (Pages) | app.tsx · Home | Opens the approved snapshot. Back to landing page returns to the product site. |
 | / (local or hosted) | features/workspaceDashboard.tsx · WorkspaceDashboard | Start an import, reopen a project or recent snapshot, resume learning, or reopen a conversation. Hosted mode adds WorkspacePage from features/workspace.tsx for workspace provisioning, logout and removal. |
 | /projects | features/projects.tsx · ProjectsPage | Search saved projects, submit a GitHub URL and ref, upload an enabled private ZIP, open completed work, rename, cancel, retry, or delete. |
 | /repositories and /snapshots/:id/repository | features/repository.tsx · RepositoryPage | Snapshot tools. Reopen by UUID or from recent history, or submit manual ingestion. In read-only mode it lists approved snapshots. |
-| /snapshots/:id and /snapshots/:id/overview | app.tsx · SnapshotRoute and features/repository.tsx · Overview | Confirm repository, pinned revision and graph/index readiness. Refresh reads existing markers. |
+| /snapshots/:id and /snapshots/:id/overview | app.tsx · SnapshotRoute; features/sampleWorkspace.tsx · SampleOverview; features/repository.tsx · Overview | Use suggested sample actions, read browser import coverage and recommendations, or inspect full-stack readiness. |
 | /snapshots/:id/understanding | features/understanding.tsx · Understander | Read observed imports, inventory and inferred entry points. Open citations, jump to learning, or explicitly request an eligible AI explanation. |
 | /snapshots/:id/learning | features/learning.tsx · Learning and GeneratedLesson | Select a unit and difficulty, navigate lessons, mark completion, resume or reset progress, open or remove bookmarks, and explicitly generate a lesson when enabled. |
 | /snapshots/:id/search | features/retrieval.tsx · SearchPage | Enter a query, select a supported ranking mode and result limit, submit or cancel, inspect excerpts, and open source or draft a question when permitted. |
@@ -54,6 +56,145 @@ to read approved static data for search, graph and source, with no mutation API.
 | AI answers | POST S/answer, S/conversation/answer, S/understanding/explanation, S/learning/generate | answers/routes.py · answer, follow_up, explain_project, generate_lesson and answer_question. Retrieve and materialize evidence, release the read transaction, invoke the configured provider, validate output and resolve citation IDs. | Read retrieval artifacts and source evidence. Standalone generation does not create a saved turn. |
 | Saved conversation | GET/POST S/sessions, GET/DELETE S/sessions/:chat, POST S/sessions/:chat/title, /organization and /turns, GET /session-library | answers/sessions.py · list_sessions, create_session, read_session, delete_session, rename_session, organize, create_turn and library. sessionExport downloads authorized data in the browser. | Read/update chat_sessions. A turn write requires a valid answer, matching revision and idempotency checks. |
 | Research | Static report data | ResearchPage renders committed benchmark values and limitations. | No database write. |
+
+## Engineering study path
+
+Use the public demo for the first five sections. Use disposable local fixtures
+for the full-stack sections. The route and storage table above is a reference
+for tracing requests while you work.
+
+### React routes and evidence navigation
+
+- **Code and flow** — `frontend/src/main.tsx` chooses the router.
+  `frontend/src/app.tsx` mounts the snapshot route, which hands its ID to
+  `features/source.tsx`, `features/graph.tsx` or `features/retrieval.tsx`.
+  `features/sampleWorkspace.tsx` links the prepared example into those same views.
+- **Decision and failure** — Pages uses hash routes for static hosting. A pinned
+  file path and line travel in the URL. A deleted import can leave an old link
+  with an unavailable snapshot.
+- **Interview** — Why keep the snapshot ID in the route? It scopes fetches,
+  cache keys and evidence links so switching views keeps the selected data.
+- **Exercise** — Open a source citation, change files, go Back and reload.
+  Trace the URL parameters to the Source Explorer request.
+
+### GitHub pinning and integrity
+
+- **Code and flow** — `frontend/src/api/githubImport.ts` resolves a ref, gets
+  the selected commit's tree, checks its license blob, and streams source
+  blobs. `src/repobrain/ingestion/github.py` handles the separate server-side
+  GitHub path.
+- **Decision and failure** — Tree hashes identify source blobs. Saved SHA-256
+  digests let restore detect local source corruption. Rate limits, truncation,
+  a hash mismatch and unapproved license classification interrupt import.
+- **Interview** — Why use both hashes? Git's object ID binds delivered bytes
+  to the tree entry. The stored digest checks that those retained bytes
+  still match after browser persistence.
+- **Exercise** — In a mocked Pages test, change one byte in a raw blob while
+  keeping the declared size. Predict the error and inspect saved snapshots.
+
+### Tree-sitter and worker cancellation
+
+- **Code and flow** — `frontend/src/api/analyzeBrowser.ts` starts the worker.
+  `browser.worker.ts` checks budgets and dispatches to `pythonAnalysis.ts`,
+  `scriptAnalysis.ts`, `javaAnalysis.ts` and `cAnalysis.ts`.
+- **Decision and failure** — Pinned WASM grammars parse text away from the
+  main thread. File, byte, syntax visit and graph caps bound work. Cancellation
+  and the analysis deadline terminate the worker. Parser failures can leave
+  readable files with limited graph information.
+- **Interview** — Why terminate the worker? A message that asks it to stop
+  can sit behind a synchronous parser operation. Termination stops that context.
+- **Exercise** — Run the Pages test that holds a WASM request. Trace what
+  happens to storage after cancelling the import.
+
+### Graph construction and dependency resolution
+
+- **Code and flow** — The browser adapters emit snapshot-scoped nodes and
+  edges with source lines. `frontend/src/api/pages.ts` traverses the saved
+  neighborhood. The full stack builds Python AST graphs in
+  `src/repobrain/graph/analyzer.py` and persists through `graph/service.py`.
+- **Decision and failure** — Resolve against retained files under explicit
+  language rules. Ambiguous, external and unsupported references can leave
+  diagnostics without edges. A bounded neighborhood can also omit valid edges.
+- **Interview** — What does a reported import prove? It is a static source
+  match under the adapter's rules. Execution and runtime resolution require
+  evidence outside that graph.
+- **Exercise** — Add a second matching module to a fixture, confirm the
+  ambiguity, and compare it with the original single-match graph.
+
+### IndexedDB persistence
+
+- **Code and flow** — `frontend/src/api/browserStorage.ts` validates source
+  and graph shape, commits the completed snapshot, and rechecks digests on
+  restore. `browserAnalysis.ts` defines versioned keys.
+- **Decision and failure** — Publish one complete record in a transaction.
+  A cancellation can abort publication. Eviction, corruption and analyzer
+  changes can require re-importing.
+- **Interview** — Why version by retained language profile? A new analyzer
+  needs a fresh result while unaffected language profiles keep reopening.
+- **Exercise** — Run the IndexedDB rollback or malformed graph fixture.
+  Explain why a failed replacement leaves the older snapshot available.
+
+### FastAPI and PostgreSQL
+
+- **Code and flow** — `src/repobrain/main.py` exposes `create_app`.
+  `settings.py` validates configuration. `database/connection.py` creates
+  async sessions, `database/models.py` defines persisted objects, and Alembic
+  upgrades the schema. Routes separate tenancy checks from graph, search and
+  answer operations.
+- **Decision and failure** — Relational constraints protect snapshot-scoped
+  metadata. PostgreSQL holds source and lexical indexes; pgvector stores
+  embeddings. Connection limits, schema mismatch and missing indexes can
+  prevent requests from completing. Process health alone only establishes
+  that the HTTP service responds.
+- **Interview** — What is the difference between health and readiness?
+  Health can respond without touching storage. Ready-to-search needs a snapshot
+  and its required index markers.
+- **Exercise** — In disposable PostgreSQL, run migrations and compare a
+  healthy API with a snapshot whose index is still unprepared.
+
+### Background jobs and concurrency
+
+- **Code and flow** — `src/repobrain/projects.py` stores project operations.
+  `project_worker.py` claims leases, prepares snapshots, and checks the
+  claim token before publishing. `answers/sessions.py` uses a revision check
+  and deduplication when saving a turn.
+- **Decision and failure** — Database state survives a restart. Work can
+  outlive a cancelled or superseded claim, so publishing must check ownership.
+  A retry can repeat work without publishing duplicate state.
+- **Interview** — Why use fencing with a lease? Expiry admits a new worker,
+  and a token prevents the original worker from committing late results.
+- **Exercise** — Find a worker concurrency test. Identify the transaction
+  that would be unsafe if the fencing comparison were removed.
+
+### Retrieval and evaluation
+
+- **Code and flow** — `src/repobrain/search/service.py` ranks full-text
+  candidates; `vector.py` ranks cosine candidates. `hybrid.py` fuses ranks.
+  `graph_enhanced.py` adds bounded graph candidates. `evaluation/audit_run.py`
+  verifies the shipped run against frozen inputs.
+- **Decision and failure** — Return pinned evidence with comparable ranks.
+  Missing embeddings or an index disable modes that require them. Graph
+  expansion can add latency without reliably increasing recall.
+- **Interview** — Why report a paired interval? Each method answers the same
+  questions. Comparing per-question differences accounts for their shared
+  difficulty on this benchmark.
+- **Exercise** — Run the audit, compare repository rows, and explain why the
+  aggregate result cannot establish a universal quality improvement.
+
+### Security, scaling and trade-offs
+
+- **Code and flow** — `src/repobrain/tenancy.py` checks hosted identity and
+  snapshot access. `hosted_bounds.py` and `quotas.py` constrain work.
+  `frontend/src/api/validation.ts` validates displayed source links.
+  `answers/evidence.py` validates citation IDs for optional generation.
+- **Decision and failure** — Public Pages exposes static assets and uses
+  anonymous GitHub limits. The full stack is local/private. Its authorization
+  and quota tests exercise server boundaries, while public staging still
+  needs verified origin enforcement, abuse controls and recovery.
+- **Interview** — Is a valid citation proof of a correct answer? It establishes
+  that the reference belongs to supplied source. Semantic support needs review.
+- **Exercise** — Trace a cross-workspace access test, then identify the
+  different boundary that rejects a browser source URL with the wrong host.
 
 ## Interview practice and exercises
 
