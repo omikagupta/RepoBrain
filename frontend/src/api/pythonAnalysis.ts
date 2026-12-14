@@ -1,9 +1,9 @@
 import { Language, Parser, type Node } from 'web-tree-sitter'
 import runtime from 'web-tree-sitter/tree-sitter.wasm?url'
 import grammar from 'tree-sitter-python/tree-sitter-python.wasm?url'
-import { graphLimits, type BrowserAnalysis, type DiagnosticKind } from './browserAnalysis'
+import { graphLimits, type AnalysisBudget, type BrowserAnalysis, type DiagnosticKind } from './browserAnalysis'
 import type { GraphNode } from './contracts'
-import { importLimits, type ImportedSnapshot } from './githubImport'
+import type { ImportedSnapshot } from './githubImport'
 import { sourceLines } from './validation'
 
 interface Module {
@@ -13,7 +13,6 @@ interface Module {
   imports: { from: string | null; names: string[]; line: number; column: number }[]
   hasPackageBindings: boolean
 }
-
 function moduleParts(path: string) {
   const parts = path.replace(/^src\//, '').replace(/\.py$/, '').split('/')
   if (parts.at(-1) === '__init__') parts.pop()
@@ -24,7 +23,7 @@ function importName(node: Node) {
   return (node.type === 'aliased_import' ? node.childForFieldName('name')?.text : node.text) ?? ''
 }
 
-async function analyze(input: ImportedSnapshot): Promise<BrowserAnalysis> {
+export async function analyzePython(input: ImportedSnapshot, budget: AnalysisBudget): Promise<BrowserAnalysis> {
   await Parser.init({ locateFile: () => runtime })
   const parser = new Parser()
   try {
@@ -36,10 +35,7 @@ async function analyze(input: ImportedSnapshot): Promise<BrowserAnalysis> {
     const modules = new Map<string, Module[]>()
     const sources: Module[] = []
     let diagnosticCount = 0
-    let visits = 0
-    let bytes = 0
     const files = Object.entries(input.files).sort(([a], [b]) => a < b ? -1 : 1)
-    if (files.length > importLimits.files) throw new Error('Too many files for browser analysis.')
     function diagnostic(path: string, line: number, kind: DiagnosticKind, detail: string) {
       diagnosticCount++
       if (diagnostics.length < graphLimits.diagnostics) diagnostics.push({ path, line, kind, detail: detail.slice(0, 180) })
@@ -58,9 +54,6 @@ async function analyze(input: ImportedSnapshot): Promise<BrowserAnalysis> {
     }
 
     for (const [path, { text }] of files) {
-      const fileBytes = new TextEncoder().encode(text).length
-      bytes += fileBytes
-      if (fileBytes > importLimits.fileBytes || bytes > importLimits.totalBytes) throw new Error('Source exceeds the browser analysis byte limit.')
       // Tree-sitter expects LF for line counting. Stored source remains untouched.
       const normalized = text.replace(/\r\n?/g, '\n')
       const lines = sourceLines(normalized).length
@@ -86,7 +79,7 @@ async function analyze(input: ImportedSnapshot): Promise<BrowserAnalysis> {
         }
         const pending: { syntax: Node; parent: GraphNode }[] = [{ syntax: tree.rootNode, parent: moduleNode }]
         while (pending.length) {
-          if (++visits > graphLimits.visits) throw new Error('The project exceeds the browser syntax analysis limit.')
+          if (++budget.visits > graphLimits.visits) throw new Error('The project exceeds the browser syntax analysis limit.')
           const { syntax, parent } = pending.pop()!
           let owner = parent
           if (syntax.type === 'class_definition' || syntax.type === 'function_definition') {
@@ -114,7 +107,7 @@ async function analyze(input: ImportedSnapshot): Promise<BrowserAnalysis> {
             diagnostic(path, line, 'unsupported', 'Future or dynamic import')
           }
           const children = syntax.namedChildren.filter(child => child !== null)
-          if (children.length + pending.length + visits > graphLimits.visits) throw new Error('The project exceeds the browser syntax analysis limit.')
+          if (children.length + pending.length + budget.visits > graphLimits.visits) throw new Error('The project exceeds the browser syntax analysis limit.')
           for (let i = children.length - 1; i >= 0; i--) pending.push({ syntax: children[i], parent: owner })
         }
       } finally { tree.delete() }
@@ -177,9 +170,4 @@ async function analyze(input: ImportedSnapshot): Promise<BrowserAnalysis> {
       node_count: nodes.length, edge_count: edges.length, diagnostic_count: diagnosticCount,
       supported_relationships: ['CONTAINS', 'IMPORTS'] } }
   } finally { parser.delete() }
-}
-
-self.onmessage = async (event: MessageEvent<ImportedSnapshot>) => {
-  try { self.postMessage({ analysis: await analyze(event.data) }) }
-  catch (error) { self.postMessage({ error: error instanceof Error ? error.message : 'Browser analysis failed.' }) }
 }

@@ -56,13 +56,13 @@ export function GitHubLink({ identity, path, start, end, url }: { identity: Iden
   return href ? <a href={href} target="_blank" rel="noopener noreferrer" className="button quiet">GitHub <ArrowUpRight size={14} /></a> : null
 }
 
-export function CodeLines({ lines }: { lines: { line_number: number; text: string }[] }) {
-  const highlighted = useMemo(() => highlightPython(lines.map((line) => line.text)), [lines])
+export function CodeLines({ lines, python = true }: { lines: { line_number: number; text: string }[]; python?: boolean }) {
+  const highlighted = useMemo(() => python ? highlightPython(lines.map((line) => line.text)) : null, [lines, python])
   return <div className="code-scroll" tabIndex={0} aria-label="Source excerpt">
-    <pre>{lines.map(({ line_number }, index) => <span className="code-line" key={line_number}>
+    <pre>{lines.map(({ line_number, text }, index) => <span className="code-line" key={line_number}>
       <span aria-hidden="true" className="line-number">{line_number}</span>
-      <code>{highlighted[index].length ? highlighted[index].map((part) => part.kind
-        ? <span key={part.offset} className={'syntax-' + part.kind}>{part.text}</span> : part.text) : ' '}</code>
+      <code>{highlighted ? highlighted[index].length ? highlighted[index].map((part) => part.kind
+        ? <span key={part.offset} className={'syntax-' + part.kind}>{part.text}</span> : part.text) : ' ' : text || ' '}</code>
     </span>)}</pre>
   </div>
 }
@@ -83,7 +83,7 @@ export function EvidencePanel({ evidence, start, end, path, url, text, lines, ch
         catch { setCopy('Clipboard unavailable') }
       }}>Copy source</button>}<span role="status">{copy}</span></div>
     </div>
-    {numbered.length ? <CodeLines lines={numbered} /> : <Empty>This source window has no lines.</Empty>}
+    {numbered.length ? <CodeLines lines={numbered} python={path.endsWith('.py')} /> : <Empty>This source window has no lines.</Empty>}
     {children}
   </section>
 }

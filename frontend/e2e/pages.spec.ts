@@ -229,7 +229,7 @@ test.describe('browser GitHub import', () => {
     await page.route(/tree-sitter-python.*\.wasm/, () => undefined)
     await page.getByLabel('Public GitHub repository URL').fill('https://github.com/example/python-project')
     await page.getByRole('button', { name: 'Import and analyse' }).click()
-    await expect(page.getByText('Analysing Python definitions and imports')).toBeVisible()
+    await expect(page.getByText('Analysing definitions and imports')).toBeVisible()
     await page.getByRole('button', { name: 'Cancel import' }).click()
     await expect(page.getByRole('button', { name: 'Import and analyse' })).toBeEnabled()
     await expect(page.getByText('No saved imports yet.')).toBeVisible()
@@ -398,5 +398,101 @@ test.describe('browser GitHub import', () => {
     await expect(page.getByRole('alert')).toHaveCount(0)
     await page.getByRole('button', { name: 'Import and analyse' }).click()
     await expect(page.getByRole('heading', { name: 'Partial repository coverage' })).toBeVisible()
+  })
+})
+
+test.describe('browser JavaScript and TypeScript analysis', () => {
+  const sha = 'd'.repeat(40)
+  const treeSha = 'c'.repeat(40)
+  const base = 'https://api.github.com/repos/example/mixed-project'
+  const raw = 'https://raw.githubusercontent.com/example/mixed-project/' + sha
+  const files: Record<string, string> = {
+    'LICENSE': 'MIT',
+    'app.tsx': "import { Panel } from './ui/Panel';\r\nimport './boot.js';\r\nimport './lib';\r\nimport './ambiguous';\r\nimport './missing';\r\nimport 'react';\r\nimport './theme.css';\r\nimport('./later');\r\nrequire('./old');\r\nimport '../escape';\r\nimport type { Model } from './model';\r\nexport const App = () => <Panel />;\r\n",
+    'boot.js': 'export function boot() { return true; }\n',
+    'lib/index.ts': 'export class Library {\n  async run(): Promise<number> { return 42; }\n}\n',
+    'broken.ts': 'function broken( \n',
+    'ambiguous.js': 'export const item = 1;\n',
+    'ambiguous.ts': 'export const item = 2;\n',
+    'model.ts': "import { type Other } from './other';\nexport interface Model {}\n",
+    'other.ts': 'export interface Other {}\n',
+    'ui/Panel.jsx': 'export function Panel() {\n  return <button>Run</button>;\n}\n',
+    'python.py': 'def keep_python():\n    return True\n',
+  }
+  const tree = Object.entries(files).map(([path, body]) => ({
+    path, type: 'blob', mode: '100644', size: Buffer.byteLength(body),
+    sha: createHash('sha1').update('blob ' + Buffer.byteLength(body) + '\0').update(body).digest('hex'),
+  }))
+
+  test.beforeEach(async ({ page }) => {
+    await page.route('https://api.github.com/**', async route => {
+      const url = route.request().url()
+      if (url === base) await route.fulfill({ json: { private: false, full_name: 'example/mixed-project', default_branch: 'main' } })
+      else if (url === base + '/commits/main') await route.fulfill({ json: { sha, commit: { tree: { sha: treeSha } } } })
+      else if (url === base + '/git/trees/' + treeSha + '?recursive=1') await route.fulfill({ json: { truncated: false, tree } })
+      else if (url === base + '/license?ref=' + sha) await route.fulfill({ json: {
+        path: 'LICENSE', encoding: 'base64', content: 'TUlU', sha: tree[0].sha, license: { spdx_id: 'MIT' },
+      } })
+      else await route.abort()
+    })
+    await page.route(raw + '/**', async route => {
+      const path = new URL(route.request().url()).pathname.split('/').slice(4).join('/')
+      if (Object.hasOwn(files, path)) await route.fulfill({ body: files[path] })
+      else await route.abort()
+    })
+    await page.goto('./')
+    await page.getByRole('link', { name: 'Explore a GitHub repository' }).click()
+    await page.getByLabel('Public GitHub repository URL').fill('https://github.com/example/mixed-project')
+  })
+
+  test('resolves mixed ES imports and preserves Python and exact TSX lines after refresh', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.getByRole('button', { name: 'Import and analyse' }).click()
+    await page.getByRole('link', { name: 'See connections' }).waitFor()
+    await page.reload()
+    await page.getByText('How connections were found').click()
+    await expect(page.getByText(/ambiguous.*matches ambiguous\.js, ambiguous\.ts/)).toBeVisible()
+    await expect(page.getByText(/unresolved.*No matching file.*missing/)).toBeVisible()
+    await expect(page.getByText(/external.*configured alias: react/)).toBeVisible()
+    await expect(page.getByText(/unsupported.*Dynamic import or CommonJS require/)).toHaveCount(2)
+    await expect(page.getByText(/unsupported.*leaves the repository/)).toBeVisible()
+    await expect(page.getByText(/unsupported.*Type-only/)).toHaveCount(2)
+    await expect(page.getByText(/syntax.*Syntax errors/)).toBeVisible()
+    await page.getByRole('link', { name: 'See connections' }).click()
+    await page.getByLabel('Node kind').selectOption('module')
+    await page.getByLabel('Exact file path').fill('app.tsx')
+    await page.getByRole('button', { name: 'Apply filters' }).click()
+    await page.getByRole('button', { name: /app\.tsx.*app\.tsx/ }).click()
+    const outgoing = page.getByRole('heading', { name: 'Outgoing relationships' }).locator('..')
+    await expect(outgoing.getByRole('listitem')).toHaveCount(4)
+    for (const [target, line] of [['ui/Panel.jsx', 1], ['boot.js', 2], ['lib/index.ts', 3], ['app.tsx.App', 12]] as const) {
+      const edge = outgoing.getByRole('listitem').filter({ has: page.getByRole('button', { name: target, exact: true }) })
+      await expect(edge.getByRole('link', { name: 'app.tsx:' + line })).toBeVisible()
+    }
+    await outgoing.getByRole('link', { name: 'app.tsx:12' }).click()
+    await expect(page.getByRole('region', { name: 'Evidence inspector' })).toContainText('export const App = () => <Panel />;')
+    await page.getByRole('link', { name: 'Dependency graph', exact: true }).click()
+    await page.getByLabel('Node kind').selectOption('method')
+    await page.getByLabel('Exact file path').fill('lib/index.ts')
+    await page.getByRole('button', { name: 'Apply filters' }).click()
+    await page.getByRole('button', { name: /Library\.run.*lib\/index\.ts/ }).click()
+    const inspector = page.getByRole('region', { name: 'Selected node inspector' })
+    await expect(inspector).toContainText('lib/index.ts:2')
+    await expect(inspector).toContainText('async')
+    await page.getByRole('link', { name: 'Code search', exact: true }).click()
+    await page.getByLabel('Search query').fill('keep_python')
+    await page.getByRole('button', { name: 'Search', exact: true }).click()
+    await expect(page.getByRole('region', { name: 'Search results' })).toContainText('python.py')
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+  })
+
+  test('cancels while loading the TSX grammar without saving a partial graph', async ({ page }) => {
+    await page.route(/tree-sitter-tsx.*\.wasm/, () => undefined)
+    await page.getByRole('button', { name: 'Import and analyse' }).click()
+    await expect(page.getByText('Analysing definitions and imports')).toBeVisible()
+    await page.getByRole('button', { name: 'Cancel import' }).click()
+    await expect(page.getByRole('button', { name: 'Import and analyse' })).toBeEnabled()
+    await page.reload()
+    await expect(page.getByText('No saved imports yet.')).toBeVisible()
   })
 })

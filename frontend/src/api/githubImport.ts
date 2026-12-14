@@ -1,3 +1,4 @@
+import { sourceLanguage } from './browserAnalysis'
 import type { Identity } from './contracts'
 
 export const importLimits = { entries: 10_000, files: 40, fileBytes: 128 * 1024, totalBytes: 2 * 1024 * 1024 }
@@ -159,13 +160,13 @@ export async function importGitHub(url: string, ref: string, signal: AbortSignal
     if (entry.type === 'tree') continue
     if (entry.mode === '120000' || entry.type === 'commit' || entry.mode === '160000') { skip('Symlinks and submodules'); continue }
     const path = String(entry.path)
-    if (entry.type !== 'blob' || !['100644', '100755'].includes(String(entry.mode)) || !path.endsWith('.py')) { skip('Unsupported files'); continue }
+    if (entry.type !== 'blob' || !['100644', '100755'].includes(String(entry.mode)) || !sourceLanguage(path)) { skip('Unsupported files'); continue }
     const size = entry.size
     if (typeof size !== 'number' || !Number.isSafeInteger(size) || size < 0 || size > importLimits.fileBytes) { skip('File size limit'); continue }
     if (typeof entry.sha !== 'string' || !shaPattern.test(entry.sha)) fail('GitHub returned an invalid source identifier.')
     if (attempted >= importLimits.files || bytes + size > importLimits.totalBytes) { skip('Import budget'); continue }
     attempted += 1
-    progress('Reading Python files · ' + attempted + ' of up to ' + importLimits.files)
+    progress('Reading source files · ' + attempted + ' of up to ' + importLimits.files)
     const body = await read('https://raw.githubusercontent.com/' + canonical + '/' + sha + '/' + path.split('/').map(encodeURIComponent).join('/'), importLimits.fileBytes, signal)
     if (body.length !== size) fail('Source size did not match the pinned Git tree.')
     if (await gitBlobHash(body) !== entry.sha) fail('Source content did not match the pinned Git tree.')
@@ -178,7 +179,7 @@ export async function importGitHub(url: string, ref: string, signal: AbortSignal
     count += 1
   }
   signal.throwIfAborted()
-  if (!count) fail('No supported UTF-8 Python source fit the import limits at this commit.')
+  if (!count) fail('No supported UTF-8 Python, JavaScript or TypeScript source fit the import limits at this commit.')
   return { snapshot: { snapshot_id: crypto.randomUUID(), repository: canonical, commit_sha: sha },
     files, license: { id: spdx, path: licensePath, text: notice }, skipped, entries: entries.length, bytes }
 }

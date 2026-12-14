@@ -55,7 +55,7 @@ export function SearchPage({ id, canDraft = false }: { id: string; canDraft?: bo
   const hit = results?.results.find((item) => item.chunk_id === selection) ?? results?.results[0]
   const submittedMode = modes.find((entry) => entry.id === request.submission?.mode)
   return <div className="page-stack">
-    <Heading eyebrow="Retrieval" title="Code search">{publicDemo ? 'Search the exported Python source with browser-side lexical matching.' : 'Find source evidence in this snapshot using one of the available retrieval modes.'}</Heading>
+    <Heading eyebrow="Retrieval" title="Code search">{publicDemo ? 'Find names or words in the files available in this browser snapshot.' : 'Find source evidence in this snapshot using one of the available retrieval modes.'}</Heading>
     <form className="panel pad stack" onSubmit={(e: FormEvent) => {
       e.preventDefault()
       if (Number(limit) >= 1 && Number(limit) <= 30 && request.submit(text, mode, Number(limit))) setSelection(null)

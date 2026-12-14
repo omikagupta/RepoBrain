@@ -140,7 +140,7 @@ export function Overview({ snapshot }: { snapshot: Snapshot }) {
   return <div className="page-stack"><Heading eyebrow="Repository snapshot" title={snapshot.repository}>Readiness and source indexes for this pinned commit.</Heading>
     {coverage && <section className="panel pad stack">
       <h2>Partial repository coverage</h2>
-      <p>Search covers {snapshot.file_count} imported Python files ({coverage.bytes.toLocaleString()} bytes). The Git tree contained {coverage.entries.toLocaleString()} entries including directories.</p>
+      <p>Search covers {snapshot.file_count} imported source files ({coverage.bytes.toLocaleString()} bytes). The Git tree contained {coverage.entries.toLocaleString()} entries including directories.</p>
       <ul>{Object.entries(coverage.skipped).map(([reason, count]) => <li key={reason}>{reason} · {count}</li>)}</ul>
       <p>License · {coverage.license.id} · <a href={'https://github.com/' + snapshot.repository + '/blob/' + snapshot.commit_sha + '/' + coverage.license.path.split('/').map(encodeURIComponent).join('/')}>Pinned license file</a></p>
       <details><summary>Read license notice</summary><pre className="wrap">{coverage.license.text}</pre></details>
@@ -151,7 +151,7 @@ export function Overview({ snapshot }: { snapshot: Snapshot }) {
       </div>
       <details>
         <summary>How connections were found</summary>
-        <p>Definitions and resolvable local imports come from reading the Python syntax. External or missing modules, ambiguous names, and unsupported syntax do not create guessed edges.</p>
+        <p>Python supports local module imports. JavaScript and TypeScript support static relative ES imports. External or missing modules, ambiguous names, and unsupported syntax do not create guessed edges.</p>
         <p>{coverage.analysis.summary.diagnostic_count} diagnostics. Showing up to {coverage.analysis.diagnostics.length}.</p>
         <ul>{coverage.analysis.diagnostics.map((item, index) => <li key={index}>
           <Link to={'/snapshots/' + id + '/source?' + new URLSearchParams({ path: item.path, line: String(item.line) })}>{item.path}:{item.line}</Link>
