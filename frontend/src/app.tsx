@@ -63,7 +63,10 @@ function Shell({ snapshot, id, children }: { snapshot?: Snapshot; id?: string; c
   }[location.pathname] ?? 'Repository workspace')
   const repositoryRoute = hosted ? '/' : '/repositories'
   return <div className={'shell' + (publicDemo ? ' public-workbench' : '')} data-theme={theme} data-collapsed={collapsed}>
-    <button type="button" className="skip" onClick={() => document.getElementById('workspace-main')?.focus()}>Skip to content</button>
+    <a href="#workspace-main" className="skip" onClick={event => {
+      event.preventDefault()
+      document.getElementById('workspace-main')?.focus()
+    }}>Skip to content</a>
     <aside className="sidebar">
       <div className="brand-row"><Link to="/" aria-label="RepoBrain home" className="brand">{wordmark}</Link>
         <button className="icon-btn collapse-toggle" type="button" aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} aria-expanded={!collapsed} aria-controls="workspace-navigation" onClick={() => {
