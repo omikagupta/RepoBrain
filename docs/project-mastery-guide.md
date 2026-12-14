@@ -123,7 +123,7 @@ generation can still time out or fail validation.
    code does not establish an entry point, execution order or runtime calls.
 7. **Start reading** opens Source Explorer at a saved declaration line
    when available. **See connections** opens Graph Studio on the suggested
-   file and direction if the graph has a match. **Find code** opens the
+   file if the graph has a match. **Find code** opens the
    existing keyword search. The guide is recomputed on refresh from the same
    pinned snapshot and has no separate progress data or browser storage key.
 

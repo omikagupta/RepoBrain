@@ -24,7 +24,7 @@ export function BrowserOverview({ snapshot }: { snapshot: BrowserSnapshot }) {
   const first = suggestions[0]
   const firstSource = first ? sourceCitation(id, first) : base + '/source'
   const graphLink = first?.connection ? base + '/graph?' + new URLSearchParams({
-    file: first.path, node: first.connection.node, direction: first.connection.direction,
+    file: first.path, node: first.connection,
   }) : base + '/graph'
   const files = Object.keys(snapshot.files).length
   const licenseLink = 'https://github.com/' + identity.repository + '/blob/' + identity.commit_sha + '/' +

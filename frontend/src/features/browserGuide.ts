@@ -10,14 +10,14 @@ function readingRole(path: string) {
   const filename = parts.at(-1)!
   const name = filename.replace(/\.[^.]+$/, '')
   if (parts.some(part => /^(tests?|__tests__|specs?|examples?|samples?|benchmarks?)$/.test(part)) ||
-    /^(test_|spec_)|[._-](?:spec|test)$/.test(name) || /(?:Test|Tests|Spec)\.[^.]+$/.test(path)) {
+    /(?:^|[._-])(?:tests?|specs?|examples?|samples?)(?:$|[._-])/.test(name) || /(?:Test|Tests|Spec)\.[^.]+$/.test(path)) {
     return { priority: 0, reason: 'Its path suggests a test, example or supporting fixture.' }
+  }
+  if (/(?:\.d\.ts|\.(?:h|hh|hpp))$/.test(filename)) {
+    return { priority: 1, reason: 'The file extension suggests a place to find declarations.' }
   }
   if (/^(main|index|app|__init__|__main__|mod)$/.test(name)) {
     return { priority: 3, reason: 'Its filename follows a common project or package convention.' }
-  }
-  if (/\.(?:h|hh|hpp)$/.test(filename)) {
-    return { priority: 1, reason: 'The header extension suggests a place to find declarations.' }
   }
   return { priority: 2, reason: 'This retained implementation file is a starting point for reading the source.' }
 }
@@ -30,7 +30,7 @@ export function browserGuide(snapshot: Pick<BrowserSnapshot, 'files' | 'analysis
       const label = languages[language]
       languageCounts.set(label, (languageCounts.get(label) ?? 0) + 1)
     }
-    return { path, ...readingRole(path), outgoing: new Set<string>(), incoming: new Set<string>(),
+    return { path, ...readingRole(path), hasSource: !!snapshot.files[path].text.trim(), outgoing: new Set<string>(), incoming: new Set<string>(),
       declaration: undefined as number | undefined,
       outgoingNode: undefined as string | undefined, incomingNode: undefined as string | undefined }
   })
@@ -58,7 +58,7 @@ export function browserGuide(snapshot: Pick<BrowserSnapshot, 'files' | 'analysis
 
   // Start with implementation files, then prefer an actual cross-file connection.
   // The input path order is the final tie-breaker for otherwise equal candidates.
-  const suggestions = files
+  const suggestions = files.filter(file => file.hasSource)
     .sort((a, b) => Number(b.priority > 0) - Number(a.priority > 0) ||
       Number(b.outgoing.size + b.incoming.size > 0) - Number(a.outgoing.size + a.incoming.size > 0) ||
       b.outgoing.size - a.outgoing.size || b.incoming.size - a.incoming.size ||
@@ -66,8 +66,7 @@ export function browserGuide(snapshot: Pick<BrowserSnapshot, 'files' | 'analysis
     .slice(0, 3)
     .map(({ path, reason, outgoing, incoming, declaration, outgoingNode, incomingNode }) => ({
       path, reason, outgoing: outgoing.size, incoming: incoming.size, line: declaration ?? 1,
-      connection: outgoingNode ? { node: outgoingNode, direction: 'outgoing' } :
-        incomingNode ? { node: incomingNode, direction: 'incoming' } : null,
+      connection: outgoingNode ?? incomingNode ?? null,
     }))
   const diagnostics = snapshot.analysis.diagnostics
   const kinds = new Map<DiagnosticKind, number>()

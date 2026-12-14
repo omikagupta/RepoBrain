@@ -493,6 +493,7 @@ test.describe('browser JavaScript and TypeScript analysis', () => {
     await page.getByRole('link', { name: 'See connections' }).waitFor()
     await page.reload()
     await page.getByText('How connections were found').click()
+    await page.getByText(/more diagnostic source lines/).click()
     await expect(page.getByText(/ambiguous.*matches ambiguous\.js, ambiguous\.ts/)).toBeVisible()
     await expect(page.getByText(/unresolved.*No matching file.*missing/)).toBeVisible()
     await expect(page.getByText(/external.*configured alias: react/)).toBeVisible()

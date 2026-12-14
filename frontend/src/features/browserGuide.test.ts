@@ -4,7 +4,7 @@ import type { GraphNode } from '../api/contracts'
 import { browserGuide } from './browserGuide'
 
 const snapshot = { snapshot_id: 'example-snapshot', repository: 'example/repository', commit_sha: 'a'.repeat(40) }
-const file = { text: '', sha256: 'b'.repeat(64) }
+const file = { text: 'source', sha256: 'b'.repeat(64) }
 
 function node(id: string, path: string, kind: GraphNode['kind'] = 'module', start_line = 1): GraphNode {
   return { id, path, kind, start_line, end_line: start_line, snapshot_id: snapshot.snapshot_id, qualified_name: id, is_async: false }
@@ -30,9 +30,19 @@ it('prefers real saved-file connections and counts distinct files, without promo
   const guide = browserGuide(data)
   expect(guide.suggestions.map(item => item.path)).toEqual(['src/core.py', 'src/lib.py', 'a/main.py'])
   expect(guide.suggestions[0]).toMatchObject({ outgoing: 1, incoming: 1, line: 4,
-    connection: { node: 'core', direction: 'outgoing' } })
-  expect(guide.suggestions[1].connection).toEqual({ node: 'lib', direction: 'incoming' })
+    connection: 'core' })
+  expect(guide.suggestions[1].connection).toBe('lib')
   expect(guide.suggestions[2].reason).toContain('filename')
+})
+
+it('does not let TypeScript declaration tests or blank conventional files lead the guide', () => {
+  const data = fixture(['src/index.test-d.ts', 'src/index.js', 'src/main.js'], [
+    node('test', 'src/index.test-d.ts'), node('index', 'src/index.js'),
+  ])
+  data.files['src/main.js'] = { ...file, text: '\n  ' }
+  data.analysis.edges.push({ id: 'edge', snapshot_id: snapshot.snapshot_id, source_id: 'test', target_id: 'index',
+    line: 1, column: 0, relationship: 'IMPORTS', provenance: 'local match' })
+  expect(browserGuide(data).suggestions.map(item => item.path)).toEqual(['src/index.js', 'src/index.test-d.ts'])
 })
 
 it('uses stable path order for equivalent files and omits graph links without a match', () => {
