@@ -11,7 +11,6 @@ import { useLearningProgress } from './learningProgress'
 export function SourcePage({ id }: { id: string }) {
   const [params, setParams] = useSearchParams()
   const selected = params.get('path') ?? ''
-  const [path, setPath] = useState(selected)
   const [cursor, setCursor] = useState<string | null>(null)
   const demo = useDemo()
   const { save } = useLearningProgress(id, false)
@@ -35,7 +34,6 @@ export function SourcePage({ id }: { id: string }) {
     enabled: selected !== '',
   })
   function open(file: string) {
-    setPath(file)
     setParams({ path: file })
   }
   const data = source.data
@@ -52,8 +50,12 @@ export function SourcePage({ id }: { id: string }) {
     <div className="graph-layout">
       <section className="panel">
         <div className="panel-title"><FileCode2 size={16} /><h2>Source files</h2></div>
-        <form className="pad stack" onSubmit={(event) => { event.preventDefault(); if (path.trim()) open(path.trim()) }}>
-          <label className="field">Exact file path<input required maxLength={1024} value={path} onChange={(e) => setPath(e.target.value)} placeholder="src/package/module.py" /></label>
+        <form className="pad stack" onSubmit={(event) => {
+          event.preventDefault()
+          const path = String(new FormData(event.currentTarget).get('path') ?? '').trim()
+          if (path) open(path)
+        }}>
+          <label className="field">Exact file path<input key={selected} name="path" required maxLength={1024} defaultValue={selected} placeholder="src/package/module.py" /></label>
           <button type="submit"><Search size={15} /> Open file</button>
         </form>
         {(files.isError || publicFiles.isError) && <ErrorNotice error={files.error ?? publicFiles.error} />}

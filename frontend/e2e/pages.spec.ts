@@ -39,10 +39,16 @@ test('search, source and graph work from a project subpath without API requests'
   await trace.click()
   await expect(trace).toHaveAttribute('aria-pressed', 'true')
   await expect(preview.getByRole('link', { name: 'Explore the graph' })).toBeVisible()
+  const parser = bundle.nodes.find(node => node.kind === 'module' && node.path === 'src/tomli/_parser.py')!
+  for (const edge of bundle.edges.filter(edge => edge.source_id === parser.id && edge.relationship === 'IMPORTS')) {
+    const target = bundle.nodes.find(node => node.id === edge.target_id)!
+    await expect(preview.getByRole('link', { name: target.path + ' Import on line ' + edge.line })).toHaveAttribute(
+      'href', new RegExp('path=src%2Ftomli%2F_parser.py&line=' + edge.line + '$'))
+  }
   await preview.getByRole('button', { name: 'Search', exact: true }).click()
   await expect(preview.getByRole('link', { name: /_parser.py/ }).first()).toBeVisible()
   await preview.getByLabel('Search the sample').fill('nonexistent_preview_symbol')
-  await preview.getByRole('button', { name: 'Search', exact: true }).last().click()
+  await preview.getByRole('button', { name: 'Find in Tomli', exact: true }).click()
   await expect(preview.getByText(/No matching source/)).toBeVisible()
   await page.getByRole('link', { name: 'Explore a sample project' }).click()
   await expect(page.getByText(/Public interactive demo/)).toBeVisible()
@@ -54,6 +60,11 @@ test('search, source and graph work from a project subpath without API requests'
   if (process.env.REPOBRAIN_SCREENSHOTS) await page.screenshot({ path: test.info().outputPath('workspace-overview.png') })
   await expect(page.getByRole('link', { name: 'AI answers' })).toHaveCount(0)
   await page.getByRole('link', { name: 'Read the parser' }).click()
+  await expect(page.getByRole('region', { name: 'Evidence inspector' })).toContainText('def parse_value')
+  await page.getByRole('button', { name: 'src/tomli/_re.py', exact: true }).click()
+  await expect(page.getByLabel('Exact file path')).toHaveValue('src/tomli/_re.py')
+  await page.goBack()
+  await expect(page.getByLabel('Exact file path')).toHaveValue('src/tomli/_parser.py')
   await expect(page.getByRole('region', { name: 'Evidence inspector' })).toContainText('def parse_value')
   await page.getByRole('link', { name: 'See this file in the graph' }).click()
   await expect(page.getByLabel('Exact file path')).toHaveValue('src/tomli/_parser.py')

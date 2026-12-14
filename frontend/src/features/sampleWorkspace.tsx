@@ -70,7 +70,7 @@ export function SamplePreview() {
         <form className="sample-search" onSubmit={event => { event.preventDefault(); if (query.trim()) setSubmitted(query.trim()) }}>
           <label htmlFor="sample-query">Search the sample</label>
           <div><input id="sample-query" maxLength={80} value={query} onChange={event => setQuery(event.target.value)} required />
-            <button type="submit">Search</button></div>
+            <button type="submit">Find in Tomli</button></div>
         </form>
         {matches.isPending && <Busy>Searching sample files</Busy>}
         {matches.isError && <ErrorNotice error={matches.error} />}
