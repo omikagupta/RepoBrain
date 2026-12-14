@@ -1,10 +1,24 @@
 import type { GraphEdge, GraphNode, GraphSummary } from './contracts'
 import type { ImportedSnapshot } from './githubImport'
 
-export const analyzerVersion = 'python-tree-sitter-v2'
-export const browserScope = 'bounded-python-v1'
+const pythonProfile = { analyzer: 'python-tree-sitter-v2', scope: 'bounded-python-v1' } as const
+const combinedProfile = { analyzer: 'python-js-ts-tree-sitter-v2', scope: 'bounded-python-js-ts-v1' } as const
+type BrowserProfile = typeof pythonProfile | typeof combinedProfile
+export type AnalysisBudget = { visits: number }
+
+export function sourceLanguage(path: string) {
+  if (path.endsWith('.py')) return 'python'
+  if (/\.jsx?$/.test(path)) return 'javascript'
+  if (path.endsWith('.tsx')) return 'tsx'
+  if (path.endsWith('.ts')) return 'typescript'
+  return undefined
+}
+
+export function browserProfile(files: ImportedSnapshot['files']): BrowserProfile {
+  return Object.keys(files).every(path => sourceLanguage(path) === 'python') ? pythonProfile : combinedProfile
+}
 export const graphLimits = { nodes: 2000, edges: 1500, visits: 150_000, diagnostics: 200 }
-export type DiagnosticKind = 'syntax' | 'ambiguous' | 'unsupported' | 'unresolved'
+export type DiagnosticKind = 'syntax' | 'ambiguous' | 'unsupported' | 'unresolved' | 'external'
 export interface AnalysisDiagnostic { path: string; line: number; kind: DiagnosticKind; detail: string }
 export interface BrowserAnalysis {
   summary: GraphSummary
@@ -12,13 +26,8 @@ export interface BrowserAnalysis {
   edges: GraphEdge[]
   diagnostics: AnalysisDiagnostic[]
 }
-export interface BrowserSnapshot extends ImportedSnapshot {
-  key: string
-  analyzer: typeof analyzerVersion
-  scope: typeof browserScope
-  analysis: BrowserAnalysis
-}
+export type BrowserSnapshot = ImportedSnapshot & BrowserProfile & { key: string; analysis: BrowserAnalysis }
 
-export function browserKey(snapshot: ImportedSnapshot['snapshot']) {
-  return [snapshot.repository.toLowerCase(), snapshot.commit_sha, browserScope, analyzerVersion].join(':')
+export function browserKey(snapshot: ImportedSnapshot['snapshot'], profile: BrowserProfile) {
+  return [snapshot.repository.toLowerCase(), snapshot.commit_sha, profile.scope, profile.analyzer].join(':')
 }

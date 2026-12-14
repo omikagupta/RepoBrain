@@ -10,7 +10,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "build:hosted": "node scripts/check-hosted-env.mjs && npm run build",
-    "build:pages": "tsc --noEmit && vite build --mode pages && node --input-type=module -e \"import {copyFileSync} from 'node:fs'; copyFileSync('pages-data/TOMLI-LICENSE.txt','dist/TOMLI-LICENSE.txt'); copyFileSync('node_modules/web-tree-sitter/LICENSE','dist/WEB-TREE-SITTER-LICENSE.txt'); copyFileSync('node_modules/tree-sitter-python/LICENSE','dist/TREE-SITTER-PYTHON-LICENSE.txt')\"",
+    "build:pages": "tsc --noEmit && vite build --mode pages && node --input-type=module -e \"import {copyFileSync} from 'node:fs'; copyFileSync('pages-data/TOMLI-LICENSE.txt','dist/TOMLI-LICENSE.txt'); copyFileSync('node_modules/web-tree-sitter/LICENSE','dist/WEB-TREE-SITTER-LICENSE.txt'); copyFileSync('node_modules/tree-sitter-python/LICENSE','dist/TREE-SITTER-PYTHON-LICENSE.txt'); copyFileSync('node_modules/tree-sitter-javascript/LICENSE','dist/TREE-SITTER-JAVASCRIPT-LICENSE.txt'); copyFileSync('node_modules/tree-sitter-typescript/LICENSE','dist/TREE-SITTER-TYPESCRIPT-LICENSE.txt')\"",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
@@ -26,7 +26,9 @@
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-router-dom": "7.18.7",
+    "tree-sitter-javascript": "0.25.0",
     "tree-sitter-python": "0.25.0",
+    "tree-sitter-typescript": "0.23.2",
     "web-tree-sitter": "0.25.10"
   },
   "devDependencies": {

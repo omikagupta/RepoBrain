@@ -1,4 +1,4 @@
-import { analyzerVersion, browserKey, browserScope, graphLimits, type BrowserSnapshot } from './browserAnalysis'
+import { browserKey, browserProfile, graphLimits, sourceLanguage, type BrowserSnapshot } from './browserAnalysis'
 import { importLimits } from './githubImport'
 import { sourceLines, uuidPattern, validRepository } from './validation'
 
@@ -45,9 +45,10 @@ function complete(transaction: IDBTransaction, signal?: AbortSignal): Promise<vo
 function usable(value: BrowserSnapshot): boolean {
   try {
     const { snapshot, files, analysis, license } = value
-    if (value.analyzer !== analyzerVersion || value.scope !== browserScope ||
+    const profile = browserProfile(files)
+    if (value.analyzer !== profile.analyzer || value.scope !== profile.scope ||
       !uuidPattern.test(snapshot.snapshot_id) || !validRepository(snapshot.repository) ||
-      !/^[a-f0-9]{40}$/.test(snapshot.commit_sha) || value.key !== browserKey(snapshot) ||
+      !/^[a-f0-9]{40}$/.test(snapshot.commit_sha) || value.key !== browserKey(snapshot, profile) ||
       typeof license.id !== 'string' || typeof license.text !== 'string' || license.text.length > 256 * 1024 ||
       typeof license.path !== 'string' || !safePath(license.path) ||
       !Number.isSafeInteger(value.entries) || value.entries < 0 || value.entries > importLimits.entries ||
@@ -61,7 +62,7 @@ function usable(value: BrowserSnapshot): boolean {
     const lineCounts = new Map<string, number>()
     let bytes = 0
     for (const [path, file] of sizes) {
-      if (!safePath(path) || !path.endsWith('.py') || typeof file.text !== 'string' ||
+      if (!safePath(path) || !sourceLanguage(path) || typeof file.text !== 'string' ||
         file.text.length > importLimits.fileBytes || !/^[a-f0-9]{64}$/.test(file.sha256)) return false
       const size = new TextEncoder().encode(file.text).length
       if (size > importLimits.fileBytes) return false
@@ -103,7 +104,7 @@ function usable(value: BrowserSnapshot): boolean {
       }) &&
       analysis.diagnostics.every(item => Number.isSafeInteger(item.line) && item.line > 0 &&
         item.line <= Math.max(1, lineCounts.get(item.path) ?? 0) && lineCounts.has(item.path) &&
-        typeof item.detail === 'string' && ['syntax', 'ambiguous', 'unsupported', 'unresolved'].includes(item.kind))
+        typeof item.detail === 'string' && ['syntax', 'ambiguous', 'unsupported', 'unresolved', 'external'].includes(item.kind))
   } catch { return false }
 }
 

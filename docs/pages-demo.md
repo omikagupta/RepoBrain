@@ -63,7 +63,7 @@ GitHub Pages uses the existing GitHub repository and requires no separate
 hosting account, database, domain purchase, or paid API.
 
 
-## Import a public Python repository
+## Import a public repository
 
 Choose **Explore a GitHub repository**, paste its GitHub repository URL, and
 optionally enter a branch, tag, or commit. The importer resolves it to a commit,
@@ -74,7 +74,7 @@ browser-side workbench as Tomli. The import overview reports coverage,
 exclusions, and the pinned license notice.
 
 The beta accepts MIT, BSD-2-Clause, BSD-3-Clause, Apache-2.0, and 0BSD
-classification. It selects regular UTF-8 Python files in path order and
+classification. It selects regular UTF-8 .py, .js, .jsx, .ts and .tsx files in path order and
 allows up to 10,000 tree entries, 40 source fetch attempts, 128 KiB per file,
 2 MiB retained source, and 30 seconds per import. Symlinks, submodules,
 unsupported files, and oversized entries are skipped. A truncated tree,
@@ -91,9 +91,9 @@ as text. It does not fetch submodules or run repository code. Repository-level
 license classification does not certify the terms of every individual file.
 Avoid redistributing imported source without checking the relevant notices.
 
-Imported projects support keyword search, source browsing, and static Python
+Imported projects support keyword search, source browsing, and static
 dependency graphs. The dedicated worker uses pinned web-tree-sitter 0.25.10
-and tree-sitter-python 0.25.0 WASM modules (both MIT), with a 15-second deadline
+with Python 0.25.0, JavaScript 0.25.0 and TypeScript/TSX 0.23.2 grammar WASM, with a 15-second deadline
 and caps on syntax visits, nodes, edges and displayed diagnostics. It infers
 no runtime calls or symbol-import edges. Relative imports use the selected
 package context, and an optional leading src directory is treated as a source
@@ -103,6 +103,18 @@ Duplicate module paths and package attributes that cannot be distinguished
 from submodules are ambiguous. Missing or external modules and
 unsupported relationships are reported without guessed edges. Syntax-error
 files stay readable and are omitted from definition and import analysis.
+
+For JavaScript and TypeScript, the graph models static relative ES import
+statements and supported definitions. An explicit extension must match the
+stored file. An extensionless path considers direct .js, .jsx, .ts and .tsx
+files and directory index files. Multiple candidates are ambiguous. Bare
+package names and aliases are reported as external. Dynamic imports,
+CommonJS require, type-only statements, re-exports and compiler configuration
+are outside the supported resolver. Missing files stay unresolved. JS and TS
+source excerpts use plain text with original line numbers.
+
+A mixed-language analysis has its own IndexedDB key scope and analyzer
+version. The released Python-only keys continue to reopen.
 
 The local stack retains its account and project features, uploads, learning
 progress, semantic search and optional generation.

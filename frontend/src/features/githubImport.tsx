@@ -1,8 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { analyzePython } from '../api/analyzePython'
-import { analyzerVersion, browserKey, browserScope } from '../api/browserAnalysis'
+import { analyzeBrowser } from '../api/analyzeBrowser'
+import { browserKey, browserProfile } from '../api/browserAnalysis'
 import { removeBrowserSnapshot, saveBrowserSnapshot } from '../api/browserStorage'
 import { importGitHub, importLimits } from '../api/githubImport'
 import { browserLibrary, refreshBrowserLibrary } from '../api/pages'
@@ -43,12 +43,13 @@ export function GitHubImportPage() {
     setNotice('')
     try {
       const result = await importGitHub(url, revision, AbortSignal.any([controller.signal, timeout]), setProgress)
-      const key = browserKey(result.snapshot)
+      const profile = browserProfile(result.files)
+      const key = browserKey(result.snapshot, profile)
       result.snapshot.snapshot_id = await snapshotId(key)
-      setProgress('Analysing Python definitions and imports')
-      const analysis = await analyzePython(result, controller.signal)
+      setProgress('Analysing definitions and imports')
+      const analysis = await analyzeBrowser(result, controller.signal)
       setProgress('Saving the completed snapshot in this browser')
-      await saveBrowserSnapshot({ ...result, key, analyzer: analyzerVersion, scope: browserScope, analysis }, controller.signal)
+      await saveBrowserSnapshot({ ...result, ...profile, key, analysis }, controller.signal)
       cache.removeQueries({ queryKey: ['snapshot', result.snapshot.snapshot_id] })
       await sync()
       if (!controller.signal.aborted) navigate('/snapshots/' + result.snapshot.snapshot_id + '/overview')
@@ -78,13 +79,13 @@ export function GitHubImportPage() {
   }
 
   return <div className="page-stack">
-    <Heading eyebrow="Browser workspace" title="Explore a GitHub repository">Import and analyse a small public Python repository. Then read the files, find code, or see how modules connect.</Heading>
+    <Heading eyebrow="Browser workspace" title="Explore a GitHub repository">Import and analyse a small public Python, JavaScript or TypeScript repository. Then read the files, find code, or see how modules connect.</Heading>
     <form className="panel pad stack" onSubmit={(event) => { event.preventDefault(); void run() }}>
       <label className="field">Public GitHub repository URL<input required type="url" maxLength={200} value={url} disabled={!!progress || removing}
         placeholder="https://github.com/owner/repository" onChange={(event) => setUrl(event.target.value)} /></label>
       <label className="field">Branch, tag or commit (optional)<input maxLength={200} value={revision} disabled={!!progress || removing}
         placeholder="Default branch" onChange={(event) => setRevision(event.target.value)} /></label>
-      <details><summary>Which repositories fit?</summary><p>Up to {importLimits.entries.toLocaleString()} tree entries and {importLimits.files} Python files, with 128 KiB per file and 2 MiB total. Requires a recognized permissive license.</p></details>
+      <details><summary>Which repositories fit?</summary><p>Up to {importLimits.entries.toLocaleString()} tree entries and {importLimits.files} source files (.py, .js, .jsx, .ts, .tsx), with 128 KiB per file and 2 MiB total. Requires a recognized permissive license.</p></details>
       <div className="row"><button className="primary" disabled={!!progress || removing}>Import and analyse</button>
         {progress && <button type="button" disabled={progress === 'Cancelling import'} onClick={() => {
           operation.current?.abort()
