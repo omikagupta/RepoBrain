@@ -99,6 +99,11 @@ button:hover:not(:disabled),.button:hover { background:var(--raised); }
 .readiness { padding:4px 15px; }
 .readiness > div { display:flex; justify-content:space-between; gap:10px; align-items:center; padding:9px 0; }
 .readiness > div + div { border-top:1px solid var(--border); }
+.browser-guide-steps { display:grid; gap:16px; list-style:decimal; padding-inline-start:1.5rem; }
+.browser-guide-steps > li { padding-inline-start:.25rem; }
+.browser-guide-steps p,.browser-guide-files p { margin-block:4px 8px; }
+.browser-guide-steps code,.browser-guide-files { overflow-wrap:anywhere; }
+.browser-guide-files { display:grid; gap:8px; padding-inline-start:1.25rem; list-style:disc; }
 .identity { display:grid; gap:5px; }
 .identity dt { color:var(--muted); font-size:12px; }
 .identity dd:not(:last-child) { margin-bottom:7px; }

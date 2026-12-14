@@ -149,6 +149,7 @@ test.describe('browser GitHub import', () => {
     await page.getByLabel('Public GitHub repository URL').fill('https://github.com/example/python-project')
     await page.getByRole('button', { name: 'Import and analyse' }).click()
     await expect(page.getByRole('heading', { name: 'Partial repository coverage' })).toBeVisible()
+    await page.getByText('Import size and license', { exact: true }).click()
     await expect(page.getByText('Symlinks and submodules · 2')).toBeVisible()
     await expect(page.getByText('File size limit · 1')).toBeVisible()
     await expect(page.getByText('Non-UTF-8, binary or Git LFS files · 1')).toBeVisible()
@@ -163,6 +164,68 @@ test.describe('browser GitHub import', () => {
     await expect(page.getByRole('button', { name: 'pkg/tools.py' })).toBeVisible()
     await expect(page.getByRole('region', { name: 'Evidence inspector' })).toContainText('return 42')
   })
+
+  test('guides a first-time reader from coverage through pinned code, a connection and keyword search', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.getByLabel('Public GitHub repository URL').fill('https://github.com/example/python-project')
+    await page.getByRole('button', { name: 'Import and analyse' }).click()
+    const coverage = page.getByRole('region', { name: 'Partial repository coverage' })
+    await expect(coverage).toContainText('18 retained source files')
+    await expect(coverage).toContainText('Python (18)')
+    const guide = page.getByRole('region', { name: 'Understand this repository' })
+    await guide.getByText('Why these starting files?', { exact: true }).click()
+    await expect(guide.getByRole('link', { name: 'peer.py:2', exact: true })).toBeVisible()
+    await expect(guide).toContainText('It points to 1 other saved file.')
+    const read = guide.getByRole('link', { name: 'Start reading' })
+    await read.focus()
+    await expect(read).toBeFocused()
+    await page.keyboard.press('Enter')
+    const evidence = page.getByRole('region', { name: 'Evidence inspector' })
+    await expect(evidence).toContainText('class Worker:')
+    await expect(evidence.getByRole('link', { name: 'GitHub' })).toHaveAttribute('href', new RegExp(sha + '/peer\\.py#L2'))
+    await page.getByRole('link', { name: 'Overview', exact: true }).click()
+    await guide.getByRole('link', { name: 'See connections' }).click()
+    const inspector = page.getByRole('region', { name: 'Selected node inspector' })
+    await expect(inspector).toContainText('peer.py')
+    await inspector.getByRole('link', { name: 'peer.py:1', exact: true }).click()
+    await expect(evidence).toContainText('import read')
+    await page.getByRole('link', { name: 'Overview', exact: true }).click()
+    await guide.getByRole('link', { name: 'Find code' }).click()
+    await page.getByLabel('Search query').fill('parse_value')
+    await page.getByRole('button', { name: 'Search', exact: true }).click()
+    await expect(page.getByRole('region', { name: 'Search results' })).toContainText('pkg/tools.py')
+    await page.getByRole('link', { name: 'Overview', exact: true }).click()
+    await page.reload()
+    await expect(guide.getByRole('link', { name: 'Start reading' })).toHaveAttribute('href', /path=peer.py&line=2/)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+  })
+
+  for (const direction of ['incoming', 'outgoing'] as const) {
+    test('opens the recommended file with an ' + direction + '-only connection', async ({ page }) => {
+      const subset = {
+        'pkg/__init__.py': '',
+        'pkg/main.py': direction === 'outgoing' ? 'from . import tools\n' : 'def boot(): pass\n',
+        'pkg/tools.py': 'def helper(): pass\n',
+        'test_ref.py': 'import pkg.main\n',
+      }
+      if (direction === 'outgoing') subset['test_ref.py'] = ''
+      await page.route(base + '/git/trees/' + treeSha + '?recursive=1', route =>
+        route.fulfill({ json: { truncated: false, tree: [license, ...Object.entries(subset).map(([path, body]) => entry(path, body))] } }))
+      for (const [path, body] of Object.entries(subset)) {
+        await page.route(raw + '/' + path, route => route.fulfill({ body }))
+      }
+      await page.getByLabel('Public GitHub repository URL').fill('https://github.com/example/python-project')
+      await page.getByRole('button', { name: 'Import and analyse' }).click()
+      const guide = page.getByRole('region', { name: 'Understand this repository' })
+      await expect(guide.getByRole('link', { name: 'Start reading' })).toHaveAttribute('href', /path=pkg%2Fmain.py/)
+      await guide.getByRole('link', { name: 'See connections' }).click()
+      await expect(page.getByLabel('Direction')).toHaveValue(direction)
+      const inspector = page.getByRole('region', { name: 'Selected node inspector' })
+      await expect(inspector.getByRole('heading', { name: 'pkg.main', exact: true })).toBeVisible()
+      const side = inspector.getByRole('heading', { name: direction === 'incoming' ? 'Incoming relationships' : 'Outgoing relationships' }).locator('..')
+      await expect(side.getByRole('link', { name: direction === 'incoming' ? 'test_ref.py:1' : 'pkg/main.py:1' })).toBeVisible()
+    })
+  }
 
   test('explores worker analysis, diagnostics and stored snapshots on mobile', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
@@ -457,6 +520,7 @@ test.describe('browser JavaScript and TypeScript analysis', () => {
     await page.getByRole('link', { name: 'See connections' }).waitFor()
     await page.reload()
     await page.getByText('How connections were found').click()
+    await page.getByText(/more diagnostic source lines/).click()
     await expect(page.getByText(/ambiguous.*matches ambiguous\.js, ambiguous\.ts/)).toBeVisible()
     await expect(page.getByText(/unresolved.*No matching file.*missing/)).toBeVisible()
     await expect(page.getByText(/external.*configured alias: react/)).toBeVisible()

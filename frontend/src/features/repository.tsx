@@ -9,6 +9,7 @@ import type { Snapshot } from '../api/contracts'
 import { uuidPattern, validRepository } from '../api/validation'
 import { Busy, Empty, ErrorNotice, Heading, Prepare } from '../ui'
 import { hosted } from './auth'
+import { BrowserOverview } from './browserOverview'
 import { useDemo } from './demo'
 
 const historyKey = 'repobrain.recent-snapshots'
@@ -129,43 +130,26 @@ export function RepositoryPage({ id, snapshot }: { id?: string; snapshot?: Snaps
 export function Overview({ snapshot }: { snapshot: Snapshot }) {
   const demo = useDemo()
   const id = snapshot.snapshot_id
-  const ready = useQuery({ queryKey: ['snapshot', id, 'readiness'], queryFn: ({ signal }) => api.readiness(id, signal), enabled: snapshot.state === 'completed' })
-  const graph = useQuery({ queryKey: ['snapshot', id, 'summary'], queryFn: ({ signal }) => api.summary(id, signal), enabled: ready.data?.graph_analyzed === true })
   const coverage = importedSnapshot(id)
+  const ready = useQuery({ queryKey: ['snapshot', id, 'readiness'], queryFn: ({ signal }) => api.readiness(id, signal), enabled: !coverage && snapshot.state === 'completed' })
+  const graph = useQuery({ queryKey: ['snapshot', id, 'summary'], queryFn: ({ signal }) => api.summary(id, signal), enabled: !coverage && ready.data?.graph_analyzed === true })
+  if (coverage) return <div className="page-stack">
+    <Heading eyebrow="Repository snapshot" title={snapshot.repository}>Read the source and follow the connections found in this snapshot.</Heading>
+    <BrowserOverview snapshot={coverage} />
+  </div>
   const metrics = [
     { title: 'Stored source files', value: snapshot.file_count, icon: FileCode2 },
     { title: 'Graph nodes', value: graph.data?.node_count, icon: Network },
     { title: 'Directed edges', value: graph.data?.edge_count, icon: GitFork },
   ]
   return <div className="page-stack"><Heading eyebrow="Repository snapshot" title={snapshot.repository}>Readiness and source indexes for this pinned commit.</Heading>
-    {coverage && <section className="panel pad stack">
-      <h2>Partial repository coverage</h2>
-      <p>Search covers {snapshot.file_count} imported source files ({coverage.bytes.toLocaleString()} bytes). The Git tree contained {coverage.entries.toLocaleString()} entries including directories.</p>
-      <ul>{Object.entries(coverage.skipped).map(([reason, count]) => <li key={reason}>{reason} · {count}</li>)}</ul>
-      <p>License · {coverage.license.id} · <a href={'https://github.com/' + snapshot.repository + '/blob/' + snapshot.commit_sha + '/' + coverage.license.path.split('/').map(encodeURIComponent).join('/')}>Pinned license file</a></p>
-      <details><summary>Read license notice</summary><pre className="wrap">{coverage.license.text}</pre></details>
-      <div className="row">
-        <Link className="button primary" to={'/snapshots/' + id + '/source'}>Start reading</Link>
-        <Link className="button quiet" to={'/snapshots/' + id + '/search'}>Find code</Link>
-        <Link className="button quiet" to={'/snapshots/' + id + '/graph'}>See connections</Link>
-      </div>
-      <details>
-        <summary>How connections were found</summary>
-        <p>Python matches local module imports. JavaScript and TypeScript match static relative ES imports. Java matches explicit imports of unique top-level types. C and C++ match quoted includes only when the exact path relative to the including file is saved. The list below shows missing or ambiguous matches, system headers and unsupported forms. These are source-level matches. Build configuration and runtime behavior are outside the graph.</p>
-        <p>{coverage.analysis.summary.diagnostic_count} diagnostics. Showing up to {coverage.analysis.diagnostics.length}.</p>
-        <ul>{coverage.analysis.diagnostics.map((item, index) => <li key={index}>
-          <Link to={'/snapshots/' + id + '/source?' + new URLSearchParams({ path: item.path, line: String(item.line) })}>{item.path}:{item.line}</Link>
-          {' · '}{item.kind} · {item.detail}
-        </li>)}</ul>
-      </details>
-    </section>}
-    {!coverage && <div className="metrics">{metrics.map(({ title, value, icon: Icon }) => <div className="metric" key={title}><div><Icon size={17} />{title}</div><strong>{value === undefined ? '—' : value.toLocaleString()}</strong></div>)}</div>}
+    <div className="metrics">{metrics.map(({ title, value, icon: Icon }) => <div className="metric" key={title}><div><Icon size={17} />{title}</div><strong>{value === undefined ? '—' : value.toLocaleString()}</strong></div>)}</div>
     <div className="columns">
       <section className="panel"><div className="panel-title"><Database size={17} /><h2>Snapshot readiness</h2><button type="button" className="quiet" disabled={snapshot.state !== 'completed'} onClick={() => { void ready.refetch(); if (graph.data) void graph.refetch() }}><RefreshCw size={15} /> Refresh</button></div>
         <dl className="readiness"><div><dt>Ingestion</dt><dd className={'badge ' + snapshot.state}>{snapshot.state}</dd></div>
           <div><dt>Graph analysis</dt><dd>{ready.data ? (ready.data.graph_analyzed ? 'Ready' : 'Required') : '—'}</dd></div>
           <div><dt>Lexical index</dt><dd>{ready.data?.lexical_version ? <><strong>Ready</strong> <code>{ready.data.lexical_version}</code></> : ready.data ? 'Required' : '—'}</dd></div>
-          <div><dt>Vector index</dt><dd>{hosted || coverage ? 'Unavailable' : ready.data?.vector_version ? <><strong>Ready</strong> <code>{ready.data.vector_version}</code></> : ready.data ? 'Required' : '—'}</dd></div>
+          <div><dt>Vector index</dt><dd>{hosted ? 'Unavailable' : ready.data?.vector_version ? <><strong>Ready</strong> <code>{ready.data.vector_version}</code></> : ready.data ? 'Required' : '—'}</dd></div>
         </dl>
         {ready.isFetching && <Busy>Checking snapshot readiness</Busy>}
         {ready.isError && <ErrorNotice error={ready.error} />}
