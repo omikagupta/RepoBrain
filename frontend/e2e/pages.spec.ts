@@ -74,6 +74,7 @@ test('search, source and graph work from a project subpath without API requests'
 
 test.describe('browser GitHub import', () => {
   const sha = 'a'.repeat(40)
+  const revisions = Array.from({ length: 6 }, (_, index) => (index + 1).toString(16).repeat(40))
   const treeSha = 'b'.repeat(40)
   const base = 'https://api.github.com/repos/example/python-project'
   const raw = 'https://raw.githubusercontent.com/example/python-project/' + sha
@@ -87,6 +88,16 @@ test.describe('browser GitHub import', () => {
     'src/dupe.py': '',
     'pkg/__init__.py': '',
     'pkg/main.py': 'from . import tools\n',
+    'import_cases.py': 'import pkg.tools\nfrom pkg import tools\nfrom pkg.tools import parse_value\nimport plain.child\nimport namespace.child\nimport clash.child\nfrom bound import child\nimport misleading.name\n',
+    'plain.py': '',
+    'plain/child.py': '',
+    'namespace/child.py': '',
+    'clash/__init__.py': '',
+    'src/clash/__init__.py': '',
+    'clash/child.py': '',
+    'bound/__init__.py': 'child = 42\n',
+    'bound/child.py': '',
+    'misleading.name.py': '',
     'pkg/tools.py': 'def parse_value():\n    return 42\n',
   }
   function entry(path: string, body: string | Buffer) {
@@ -109,18 +120,25 @@ test.describe('browser GitHub import', () => {
     await page.route('https://api.github.com/**', async (route) => {
       const url = route.request().url()
       if (url === base) await route.fulfill({ json: { private: false, full_name: 'example/python-project', default_branch: 'main' } })
-      else if (url === base + '/commits/main') await route.fulfill({ json: { sha, commit: { tree: { sha: treeSha } } } })
+      else if (url.startsWith(base + '/commits/')) {
+        const ref = url.split('/').at(-1)
+        if (ref === 'main' || ref === sha || revisions.includes(ref ?? '')) {
+          await route.fulfill({ json: { sha: ref === 'main' ? sha : ref, commit: { tree: { sha: treeSha } } } })
+        } else await route.abort()
+      }
       else if (url === base + '/git/trees/' + treeSha + '?recursive=1') await route.fulfill({ json: { truncated: false, tree: entries } })
-      else if (url === base + '/license?ref=' + sha) await route.fulfill({ json: {
+      else if ([sha, ...revisions].some(ref => url === base + '/license?ref=' + ref)) await route.fulfill({ json: {
         path: license.path, sha: license.sha, encoding: 'base64', content: 'TUlU', license: { spdx_id: 'MIT' },
       } })
       else await route.abort()
     })
     await page.route('https://raw.githubusercontent.com/**', async (route) => {
       const url = route.request().url()
-      const file = Object.entries(files).find(([path]) => url === raw + '/' + path)
+      const prefix = [sha, ...revisions].map(ref => 'https://raw.githubusercontent.com/example/python-project/' + ref)
+        .find(value => url.startsWith(value + '/'))
+      const file = Object.entries(files).find(([path]) => url === prefix + '/' + path)
       if (file) await route.fulfill({ body: file[1], contentType: 'text/plain' })
-      else if (url === raw + '/binary.py') await route.fulfill({ body: binary })
+      else if (url === prefix + '/binary.py') await route.fulfill({ body: binary })
       else await route.abort()
     })
     await page.goto('./')
@@ -139,7 +157,7 @@ test.describe('browser GitHub import', () => {
     await page.reload()
     await expect(page.getByRole('link', { name: 'See connections' })).toBeVisible()
     await page.getByRole('link', { name: 'Code search', exact: true }).click()
-    await page.getByLabel('Search query').fill('parse_value')
+    await page.getByLabel('Search query').fill('parse_value return')
     await page.getByRole('button', { name: 'Search', exact: true }).click()
     await page.getByRole('link', { name: 'Open in source explorer' }).click()
     await expect(page.getByRole('button', { name: 'pkg/tools.py' })).toBeVisible()
@@ -154,7 +172,7 @@ test.describe('browser GitHub import', () => {
     await expect(page.getByText(/ambiguous · dupe/)).toBeVisible()
     await expect(page.getByText(/unresolved · missing/)).toBeVisible()
     await expect(page.getByText(/syntax · Syntax errors/)).toBeVisible()
-    await expect(page.getByText(/unsupported · Symbol resolution/)).toBeVisible()
+    await expect(page.getByText(/unsupported · Symbol resolution.*peer\.helper/)).toBeVisible()
     await page.getByRole('link', { name: 'See connections' }).click()
     await page.getByLabel('Exact file path').fill('peer.py')
     await page.getByLabel('Node kind').selectOption('module')
@@ -240,6 +258,99 @@ test.describe('browser GitHub import', () => {
     await page.getByRole('button', { name: 'Clear browser storage' }).click()
     await expect(page.getByText('Browser library cleared.')).toBeVisible()
     await expect(page.getByText(/Some stored snapshots could not be reopened/)).toHaveCount(0)
+  })
+
+  test('resolves supported imports and omits ambiguous and unsupported targets', async ({ page }) => {
+    await page.getByLabel('Public GitHub repository URL').fill('https://github.com/example/python-project')
+    await page.getByRole('button', { name: 'Import and analyse' }).click()
+    await page.getByRole('link', { name: 'See connections' }).click()
+    await page.getByLabel('Node kind').selectOption('module')
+    await page.getByLabel('Exact file path').fill('import_cases.py')
+    await page.getByRole('button', { name: 'Apply filters' }).click()
+    await page.getByRole('button', { name: /import_cases.*import_cases\.py/ }).click()
+    const outgoing = page.getByRole('heading', { name: 'Outgoing relationships' }).locator('..')
+    await expect(outgoing.getByRole('button', { name: 'pkg.tools', exact: true })).toHaveCount(3)
+    await expect(outgoing.getByRole('listitem')).toHaveCount(3)
+    for (const line of [1, 2, 3]) await expect(outgoing.getByRole('link', { name: 'import_cases.py:' + line, exact: true })).toBeVisible()
+    await outgoing.getByRole('link', { name: 'import_cases.py:2', exact: true }).click()
+    await expect(page.getByRole('region', { name: 'Evidence inspector' })).toContainText('from pkg import tools')
+  })
+
+  test('enforces five snapshots but re-imports the same pinned commit at capacity', async ({ page }) => {
+    await page.getByLabel('Public GitHub repository URL').fill('https://github.com/example/python-project')
+    for (const revision of revisions.slice(0, 5)) {
+      await page.getByLabel('Public GitHub repository URL').fill('https://github.com/example/python-project')
+      await page.getByLabel('Branch, tag or commit (optional)').fill(revision)
+      await page.getByRole('button', { name: 'Import and analyse' }).click()
+      await expect(page.getByRole('link', { name: 'See connections' })).toBeVisible()
+      await page.getByRole('link', { name: 'Explore a GitHub repository' }).click()
+    }
+    const library = page.getByRole('region', { name: 'Saved in this browser' })
+    await expect(library.getByRole('button', { name: 'Re-import' })).toHaveCount(5)
+    await page.getByLabel('Public GitHub repository URL').fill('https://github.com/example/python-project')
+    await page.getByLabel('Branch, tag or commit (optional)').fill(revisions[5])
+    await page.getByRole('button', { name: 'Import and analyse' }).click()
+    await expect(page.getByRole('alert')).toContainText('library is full')
+    const first = library.getByRole('link', { name: 'example/python-project · ' + revisions[0].slice(0, 10) })
+    const href = await first.getAttribute('href')
+    await first.locator('..').getByRole('button', { name: 'Re-import' }).click()
+    await page.getByRole('button', { name: 'Import and analyse' }).click()
+    await expect(page.getByRole('link', { name: 'See connections' })).toBeVisible()
+    expect(new URL(page.url()).hash).toBe(href)
+    await page.getByRole('link', { name: 'Explore a GitHub repository' }).click()
+    await expect(library.getByRole('button', { name: 'Re-import' })).toHaveCount(5)
+  })
+
+  test('cancels after IndexedDB queues a write and rolls back publication', async ({ page }) => {
+    await page.getByLabel('Public GitHub repository URL').fill('https://github.com/example/python-project')
+    await page.getByRole('button', { name: 'Import and analyse' }).click()
+    await expect(page.getByRole('link', { name: 'See connections' })).toBeVisible()
+    const previous = page.url()
+    await page.getByRole('link', { name: 'Explore a GitHub repository' }).click()
+    await page.evaluate(() => {
+      const put = IDBObjectStore.prototype.put
+      IDBObjectStore.prototype.put = function (...args: Parameters<typeof put>) {
+        const request = put.apply(this, args)
+        if (this.name === 'snapshots') request.addEventListener('success', () => {
+          const cancel = Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Cancel import')
+          cancel?.click()
+        }, { once: true })
+        return request
+      }
+    })
+    await page.getByLabel('Public GitHub repository URL').fill('https://github.com/example/python-project')
+    await page.getByLabel('Branch, tag or commit (optional)').fill(revisions[0])
+    await page.getByRole('button', { name: 'Import and analyse' }).click()
+    await expect(page.getByRole('button', { name: 'Import and analyse' })).toBeEnabled()
+    await expect(page.getByRole('alert')).toHaveCount(0)
+    await page.reload()
+    await expect(page.getByRole('button', { name: 'Re-import' })).toHaveCount(1)
+    await page.goto(previous)
+    await expect(page.getByRole('link', { name: 'See connections' })).toBeVisible()
+  })
+
+  test('asks for re-import when a stored analyzer version is stale', async ({ page }) => {
+    await page.getByLabel('Public GitHub repository URL').fill('https://github.com/example/python-project')
+    await page.getByRole('button', { name: 'Import and analyse' }).click()
+    await expect(page.getByRole('link', { name: 'See connections' })).toBeVisible()
+    await page.evaluate(() => new Promise<void>((resolve, reject) => {
+      const request = indexedDB.open('repobrain-browser', 1)
+      request.onerror = () => reject(request.error)
+      request.onsuccess = () => {
+        const db = request.result
+        const transaction = db.transaction('snapshots', 'readwrite')
+        const cursor = transaction.objectStore('snapshots').openCursor()
+        cursor.onsuccess = () => {
+          if (cursor.result) cursor.result.update({ ...cursor.result.value, analyzer: 'python-tree-sitter-v1' })
+        }
+        transaction.oncomplete = () => { db.close(); resolve() }
+        transaction.onabort = () => { db.close(); reject(transaction.error) }
+      }
+    }))
+    await page.reload()
+    await expect(page.getByText(/If browser storage was cleared, import it again/)).toBeVisible()
+    await page.getByRole('link', { name: 'Explore a GitHub repository' }).click()
+    await expect(page.getByText(/Some stored snapshots could not be reopened/)).toBeVisible()
   })
 
   test('rejects invalid input without contacting GitHub', async ({ page }) => {

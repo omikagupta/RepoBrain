@@ -97,7 +97,10 @@ and tree-sitter-python 0.25.0 WASM modules (both MIT), with a 15-second deadline
 and caps on syntax visits, nodes, edges and displayed diagnostics. It infers
 no runtime calls or symbol-import edges. Relative imports use the selected
 package context, and an optional leading src directory is treated as a source
-root. Duplicate module names are ambiguous. Missing or external modules and
+root. Dotted names require a unique regular package at each parent level.
+Namespace packages and runtime path changes are outside this analysis.
+Duplicate module paths and package attributes that cannot be distinguished
+from submodules are ambiguous. Missing or external modules and
 unsupported relationships are reported without guessed edges. Syntax-error
 files stay readable and are omitted from definition and import analysis.
 

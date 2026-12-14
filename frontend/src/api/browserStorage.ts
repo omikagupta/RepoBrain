@@ -27,7 +27,11 @@ function open(): Promise<IDBDatabase> {
 
 function complete(transaction: IDBTransaction, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
-    const abort = () => transaction.abort()
+    const abort = () => {
+      try { transaction.abort() } catch (error) {
+        if (!(error instanceof DOMException && error.name === 'InvalidStateError')) throw error
+      }
+    }
     signal?.addEventListener('abort', abort, { once: true })
     if (signal?.aborted) abort()
     transaction.oncomplete = () => { signal?.removeEventListener('abort', abort); resolve() }
@@ -65,17 +69,18 @@ function usable(value: BrowserSnapshot): boolean {
       lineCounts.set(path, sourceLines(file.text).length)
     }
     if (bytes !== value.bytes || bytes > importLimits.totalBytes) return false
-    const ids = new Set<string>()
+    const byId = new Map<string, BrowserSnapshot['analysis']['nodes'][number]>()
+    const edgeIds = new Set<string>()
     const modules = new Set<string>()
     for (const node of analysis.nodes) {
       const lines = lineCounts.get(node.path)
-      if (node.snapshot_id !== snapshot.snapshot_id || !uuidPattern.test(node.id) || ids.has(node.id) ||
+      if (node.snapshot_id !== snapshot.snapshot_id || !uuidPattern.test(node.id) || byId.has(node.id) ||
         typeof node.qualified_name !== 'string' || node.qualified_name.length > 1024 ||
         !['module', 'class', 'function', 'method'].includes(node.kind) || lines === undefined ||
         (lines ? !Number.isSafeInteger(node.start_line) || !Number.isSafeInteger(node.end_line) ||
           node.start_line! < 1 || node.end_line! < node.start_line! || node.end_line! > lines
           : node.start_line !== null || node.end_line !== null)) return false
-      ids.add(node.id)
+      byId.set(node.id, node)
       if (node.kind === 'module') modules.add(node.path)
     }
     return modules.size === sizes.length &&
@@ -85,11 +90,20 @@ function usable(value: BrowserSnapshot): boolean {
       Number.isSafeInteger(analysis.summary.diagnostic_count) && analysis.summary.diagnostic_count >= analysis.diagnostics.length &&
       Array.isArray(analysis.summary.supported_relationships) &&
       analysis.summary.supported_relationships.every(value => value === 'CONTAINS' || value === 'IMPORTS') &&
-      analysis.edges.every(edge => edge.snapshot_id === snapshot.snapshot_id &&
-        ids.has(edge.source_id) && ids.has(edge.target_id) && typeof edge.id === 'string' &&
-        typeof edge.provenance === 'string' && ['CONTAINS', 'IMPORTS'].includes(edge.relationship)) &&
-      analysis.diagnostics.every(item => lineCounts.has(item.path) && Number.isSafeInteger(item.line) &&
-        item.line > 0 && typeof item.detail === 'string' && ['syntax', 'ambiguous', 'unsupported', 'unresolved'].includes(item.kind))
+      analysis.edges.every(edge => {
+        const source = byId.get(edge.source_id)
+        const target = byId.get(edge.target_id)
+        if (!source || !target || edge.snapshot_id !== snapshot.snapshot_id || typeof edge.id !== 'string' ||
+          edgeIds.has(edge.id) || typeof edge.provenance !== 'string' || edge.provenance.length > 180 ||
+          !Number.isSafeInteger(edge.line) || edge.line! < 1 || edge.line! > lineCounts.get(source.path)! ||
+          (edge.column !== null && (!Number.isSafeInteger(edge.column) || edge.column < 0))) return false
+        edgeIds.add(edge.id)
+        return edge.relationship === 'IMPORTS' ? source.kind === 'module' && target.kind === 'module' :
+          edge.relationship === 'CONTAINS' && source.path === target.path && target.kind !== 'module' && edge.line === target.start_line
+      }) &&
+      analysis.diagnostics.every(item => Number.isSafeInteger(item.line) && item.line > 0 &&
+        item.line <= Math.max(1, lineCounts.get(item.path) ?? 0) && lineCounts.has(item.path) &&
+        typeof item.detail === 'string' && ['syntax', 'ambiguous', 'unsupported', 'unresolved'].includes(item.kind))
   } catch { return false }
 }
 

@@ -1,7 +1,7 @@
 import type { GraphEdge, GraphNode, GraphSummary } from './contracts'
 import type { ImportedSnapshot } from './githubImport'
 
-export const analyzerVersion = 'python-tree-sitter-v1'
+export const analyzerVersion = 'python-tree-sitter-v2'
 export const browserScope = 'bounded-python-v1'
 export const graphLimits = { nodes: 2000, edges: 1500, visits: 150_000, diagnostics: 200 }
 export type DiagnosticKind = 'syntax' | 'ambiguous' | 'unsupported' | 'unresolved'

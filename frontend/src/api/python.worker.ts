@@ -8,15 +8,16 @@ import { sourceLines } from './validation'
 
 interface Module {
   node: GraphNode
-  name: string
+  isPackage: boolean
   packageName: string
   imports: { from: string | null; names: string[]; line: number; column: number }[]
   hasPackageBindings: boolean
 }
 
-function moduleName(path: string) {
-  const name = path.replace(/^src\//, '').replace(/\.py$/, '').replace(/(?:\/|^)__init__$/, '').replaceAll('/', '.')
-  return name || '__init__'
+function moduleParts(path: string) {
+  const parts = path.replace(/^src\//, '').replace(/\.py$/, '').split('/')
+  if (parts.at(-1) === '__init__') parts.pop()
+  return parts
 }
 
 function importName(node: Node) {
@@ -33,6 +34,7 @@ async function analyze(input: ImportedSnapshot): Promise<BrowserAnalysis> {
     const edges: BrowserAnalysis['edges'] = []
     const diagnostics: BrowserAnalysis['diagnostics'] = []
     const modules = new Map<string, Module[]>()
+    const sources: Module[] = []
     let diagnosticCount = 0
     let visits = 0
     let bytes = 0
@@ -62,11 +64,16 @@ async function analyze(input: ImportedSnapshot): Promise<BrowserAnalysis> {
       // Tree-sitter expects LF for line counting. Stored source remains untouched.
       const normalized = text.replace(/\r\n?/g, '\n')
       const lines = sourceLines(normalized).length
-      const name = moduleName(path)
+      const parts = moduleParts(path)
+      const importable = parts.length > 0 && parts.every(part => /^[A-Za-z_][A-Za-z_0-9]*$/.test(part))
+      const name = importable ? parts.join('.') : path
+      const isPackage = path === '__init__.py' || path.endsWith('/__init__.py')
       const moduleNode = node(path, 'module', name, lines ? 1 : null, lines || null)
-      const module: Module = { node: moduleNode, name,
-        packageName: path.endsWith('/__init__.py') ? name : name.split('.').slice(0, -1).join('.'), imports: [], hasPackageBindings: false }
-      modules.set(name, [...(modules.get(name) ?? []), module])
+      const module: Module = { node: moduleNode, isPackage,
+        packageName: importable ? (isPackage ? name : parts.slice(0, -1).join('.')) : '',
+        imports: [], hasPackageBindings: false }
+      sources.push(module)
+      if (importable) modules.set(name, [...(modules.get(name) ?? []), module])
       const tree = parser.parse(normalized)
       if (!tree) throw new Error('The Python parser did not return a syntax tree.')
       try {
@@ -113,14 +120,30 @@ async function analyze(input: ImportedSnapshot): Promise<BrowserAnalysis> {
       } finally { tree.delete() }
     }
 
-    for (const candidates of modules.values()) for (const source of candidates) {
+    function lookup(name: string): Module | 'ambiguous' | 'unsupported' | undefined {
+      const exact = modules.get(name) ?? []
+      if (exact.length > 1) return 'ambiguous'
+      if (!exact.length) return undefined
+      const parts = name.split('.')
+      for (let length = 1; length < parts.length; length++) {
+        const parents = modules.get(parts.slice(0, length).join('.')) ?? []
+        if (parents.length > 1) return 'ambiguous'
+        if (!parents[0]?.isPackage) return 'unsupported'
+      }
+      return exact[0]
+    }
+
+    for (const source of sources) {
       for (const entry of source.imports) {
         let from = entry.from
         if (from?.startsWith('.')) {
           const dots = /^\.+/.exec(from)![0].length
           const parts = source.packageName ? source.packageName.split('.') : []
-          if (dots > parts.length || candidates.length !== 1) {
-            diagnostic(source.node.path, entry.line, candidates.length > 1 ? 'ambiguous' : 'unresolved', 'Relative import lacks a unique package context')
+          const context = lookup(source.packageName)
+          const current = lookup(source.node.qualified_name)
+          if (dots > parts.length || typeof context !== 'object' || !context.isPackage || current !== source) {
+            diagnostic(source.node.path, entry.line, context === 'ambiguous' || current === 'ambiguous' ? 'ambiguous' : 'unresolved',
+              'Relative import lacks a unique package context')
             continue
           }
           from = [...parts.slice(0, parts.length - dots + 1), from.slice(dots)].filter(Boolean).join('.')
@@ -128,19 +151,24 @@ async function analyze(input: ImportedSnapshot): Promise<BrowserAnalysis> {
         const targets = new Set<GraphNode>()
         for (const imported of entry.names) {
           const name = from ? from + '.' + imported : imported
-          const base = from ? modules.get(from) ?? [] : []
-          const exact = modules.get(name) ?? []
-          if (exact.length > 1 || base.length > 1 || (exact.length === 1 && base[0]?.hasPackageBindings)) {
+          const base = from ? lookup(from) : undefined
+          const exact = lookup(name)
+          if (base === 'ambiguous' || exact === 'ambiguous' ||
+            (typeof exact === 'object' && typeof base === 'object' && base.hasPackageBindings)) {
             diagnostic(source.node.path, entry.line, 'ambiguous', name)
             continue
           }
-          const target = exact[0] ?? base[0]
+          if (base === 'unsupported' || exact === 'unsupported') {
+            diagnostic(source.node.path, entry.line, 'unsupported', 'No unique regular package for ' + name)
+            continue
+          }
+          const target = exact ?? base
           if (!target) {
             diagnostic(source.node.path, entry.line, 'unresolved', name)
             continue
           }
           targets.add(target.node)
-          if (from && !exact.length) diagnostic(source.node.path, entry.line, 'unsupported', 'Symbol resolution is outside this browser analysis: ' + name)
+          if (from && !exact) diagnostic(source.node.path, entry.line, 'unsupported', 'Symbol resolution is outside this browser analysis: ' + name)
         }
         for (const target of targets) if (target !== source.node) edge(source.node, target, 'IMPORTS', entry.line, entry.column, 'Resolved static local module import')
       }
