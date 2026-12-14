@@ -72,3 +72,35 @@ it('links exact local quoted includes and diagnoses system, missing, ambiguous, 
 it('uses the shared syntax-work budget', async () => {
   await expect(analyze({ 'main.c': 'int main(void) { return 0; }' }, 150_000)).rejects.toThrow('syntax analysis limit')
 })
+
+it('includes template headers in class and function citations while preserving member lines', async () => {
+  const result = await analyze({ 'kit.hpp': [
+    'namespace kit {',
+    'template<class T>',
+    'struct Box {',
+    '  T get() const;',
+    '};',
+    'template<class T>',
+    'T identity(T value) { return value; }',
+    '}',
+  ].join('\r\n') })
+  expect(result.diagnostics).toEqual([])
+  expect(result.nodes.map(({ qualified_name, start_line, end_line }) => [qualified_name, start_line, end_line]))
+    .toEqual([['kit.hpp', 1, 8], ['kit', 1, 8], ['kit::Box', 2, 5],
+      ['kit::Box::get', 4, 4], ['kit::identity', 6, 7]])
+  expect(result.edges.map(edge => edge.line)).toEqual([1, 2, 4, 6])
+})
+
+it('locates unsupported preprocessor syntax without publishing recovered definitions or includes', async () => {
+  const result = await analyze({
+    'example.hpp': ['#include "safe.h"', 'struct Prior {};', '#if __has_include(<optional>)',
+      '#include <optional>', '#endif', 'struct Later {};'].join('\n'),
+    'safe.h': 'void safe(void);',
+  })
+  const nodes = result.nodes.filter(node => node.path === 'example.hpp')
+  expect(nodes).toEqual([expect.objectContaining({ kind: 'module' })])
+  expect(result.edges.some(edge => edge.source_id === nodes[0].id)).toBe(false)
+  expect(result.diagnostics).toEqual([expect.objectContaining({
+    path: 'example.hpp', kind: 'syntax', line: 3, detail: expect.stringContaining('grammar could not parse'),
+  })])
+})

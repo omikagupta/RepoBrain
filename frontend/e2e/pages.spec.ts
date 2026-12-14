@@ -597,4 +597,37 @@ test.describe('browser JavaScript and TypeScript analysis', () => {
     await page.reload()
     await expect(page.getByText('No saved imports yet.')).toBeVisible()
   })
+
+  test('rejects a saved C include whose target was changed to a different language', async ({ page }) => {
+    await page.getByRole('button', { name: 'Import and analyse' }).click()
+    await expect(page.getByRole('link', { name: 'See connections' })).toBeVisible()
+    await page.getByRole('link', { name: 'Back to landing page' }).click()
+    await page.getByRole('link', { name: 'Explore a GitHub repository' }).click()
+    await page.evaluate(async () => {
+      await new Promise<void>((resolve, reject) => {
+        const request = indexedDB.open('repobrain-browser', 1)
+        request.onerror = () => reject(request.error)
+        request.onsuccess = () => {
+          const db = request.result
+          const transaction = db.transaction('snapshots', 'readwrite')
+          const cursor = transaction.objectStore('snapshots').openCursor()
+          cursor.onsuccess = () => {
+            if (!cursor.result) { transaction.abort(); return }
+            const saved = cursor.result.value
+            const main = saved.analysis.nodes.find((node: { path: string }) => node.path === 'native/main.c')
+            const python = saved.analysis.nodes.find((node: { path: string }) => node.path === 'python.py')
+            const include = saved.analysis.edges.find((edge: { source_id: string; relationship: string }) =>
+              edge.source_id === main.id && edge.relationship === 'IMPORTS')
+            include.target_id = python.id
+            cursor.result.update(saved)
+          }
+          transaction.oncomplete = () => { db.close(); resolve() }
+          transaction.onabort = () => { db.close(); reject(transaction.error) }
+        }
+      })
+    })
+    await page.reload()
+    await expect(page.getByText(/Some stored snapshots could not be reopened/)).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Delete example/mixed-project' })).toHaveCount(0)
+  })
 })

@@ -4,7 +4,7 @@ import type { ImportedSnapshot } from './githubImport'
 const pythonProfile = { analyzer: 'python-tree-sitter-v2', scope: 'bounded-python-v1' } as const
 const combinedProfile = { analyzer: 'python-js-ts-tree-sitter-v2', scope: 'bounded-python-js-ts-v1' } as const
 const javaProfile = { analyzer: 'python-js-ts-java-tree-sitter-v2', scope: 'bounded-python-js-ts-java-v1' } as const
-const cProfile = { analyzer: 'browser-multilang-tree-sitter-v1', scope: 'bounded-python-js-ts-java-c-cpp-v1' } as const
+const cProfile = { analyzer: 'browser-multilang-tree-sitter-v2', scope: 'bounded-python-js-ts-java-c-cpp-v1' } as const
 type BrowserProfile = typeof pythonProfile | typeof combinedProfile | typeof javaProfile | typeof cProfile
 export type AnalysisBudget = { visits: number }
 

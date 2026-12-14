@@ -10,7 +10,7 @@ import { sourceLines } from './validation'
 type IncludeMatch = { path: string } | { kind: DiagnosticKind; detail: string }
 const callable = new Set(['function_definition', 'declaration', 'field_declaration'])
 const types = new Set(['struct_specifier', 'class_specifier'])
-const containers = new Set(['translation_unit', 'declaration_list', 'field_declaration_list', 'template_declaration'])
+const containers = new Set(['translation_unit', 'declaration_list', 'field_declaration_list'])
 const conditionals = new Set(['preproc_if', 'preproc_ifdef', 'preproc_elif', 'preproc_elifdef', 'preproc_else'])
 
 function matchInclude(origin: string, spelling: string, retained: ReadonlyMap<string, GraphNode>): IncludeMatch {
@@ -125,28 +125,32 @@ export async function analyzeCFiles(parser: Parser, language: (dialect: 'c' | 'c
           if (!child) break
           error = child
         }
-        report(source, Math.min(Math.max(1, lines), error.startPosition.row + 1), 'syntax', 'Syntax errors were found. This file remains readable.')
+        report(source, Math.min(Math.max(1, lines), error.startPosition.row + 1), 'syntax',
+          'The C/C++ grammar could not parse this file as written. Source is still readable.')
         continue
       }
-      const pending: { syntax: Node; parent: GraphNode; prefix: string; conditional: boolean }[] =
+      const pending: { syntax: Node; parent: GraphNode; prefix: string; conditional: boolean; templateLine?: number }[] =
         [{ syntax: tree.rootNode, parent: source, prefix: '', conditional: false }]
       while (pending.length) {
         visit()
-        const { syntax, parent, prefix, conditional } = pending.pop()!
+        const { syntax, parent, prefix, conditional, templateLine } = pending.pop()!
         const line = syntax.startPosition.row + 1
-        const children = (members: (Node | null)[], owner = parent, scope = prefix, gated = conditional) => {
+        const children = (members: (Node | null)[], owner = parent, scope = prefix, gated = conditional, anchor?: number) => {
           if (members.length + pending.length + budget.visits > graphLimits.visits) throw Error('The project exceeds the browser syntax analysis limit.')
           for (let index = members.length - 1; index >= 0; index--) {
             const member = members[index]
-            if (member && !member.isExtra) pending.push({ syntax: member, parent: owner, prefix: scope, conditional: gated })
+            if (member && !member.isExtra) pending.push({
+              syntax: member, parent: owner, prefix: scope, conditional: gated, templateLine: anchor,
+            })
           }
         }
         const declare = (kind: GraphNode['kind'], name: string) => {
           const qualified = prefix ? prefix + '::' + name : name
           const position = syntax.endPosition
           const end = Math.max(line, Math.min(lines, position.row + (position.column ? 1 : 0)))
-          const child = node(path, kind, qualified, line, end)
-          edge(parent, child, 'CONTAINS', line)
+          const start = templateLine ?? line
+          const child = node(path, kind, qualified, start, end)
+          edge(parent, child, 'CONTAINS', start)
           return child
         }
         if (syntax.type === 'preproc_include') {
@@ -157,6 +161,7 @@ export async function analyzeCFiles(parser: Parser, language: (dialect: 'c' | 'c
           } else if (conditional) report(source, line, 'unsupported', 'Quoted include under conditional preprocessing.')
           else includes.push({ source, spelling: literal.text.slice(1, -1), line, column: syntax.startPosition.column })
         } else if (conditionals.has(syntax.type)) children(syntax.namedChildren, parent, prefix, true)
+        else if (syntax.type === 'template_declaration') children(syntax.namedChildren, parent, prefix, conditional, templateLine ?? line)
         else if (containers.has(syntax.type)) children(syntax.namedChildren)
         else if (syntax.type === 'linkage_specification') children([syntax.childForFieldName('body')])
         else if (types.has(syntax.type) || syntax.type === 'namespace_definition') {
@@ -169,7 +174,7 @@ export async function analyzeCFiles(parser: Parser, language: (dialect: 'c' | 'c
           children([body], owner, owner.qualified_name)
         } else if (callable.has(syntax.type) || syntax.type === 'type_definition') {
           const declaredType = syntax.childForFieldName('type')
-          if (declaredType && types.has(declaredType.type)) children([declaredType])
+          if (declaredType && types.has(declaredType.type)) children([declaredType], parent, prefix, conditional, templateLine)
           if (syntax.type === 'type_definition') continue
           for (const declarator of syntax.childrenForFieldName('declarator')) {
             if (!declarator) continue

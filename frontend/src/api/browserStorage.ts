@@ -82,7 +82,11 @@ function usable(value: BrowserSnapshot): boolean {
           node.start_line! < 1 || node.end_line! < node.start_line! || node.end_line! > lines
           : node.start_line !== null || node.end_line !== null)) return false
       byId.set(node.id, node)
-      if (node.kind === 'module' && (!cDialect(node.path) || node.qualified_name === node.path)) modules.add(node.path)
+      const native = cDialect(node.path)
+      if (node.kind === 'module' && (!native || node.qualified_name === node.path)) {
+        if (native && (modules.has(node.path) || node.start_line !== (lines ? 1 : null) || node.end_line !== (lines || null))) return false
+        modules.add(node.path)
+      }
     }
     return modules.size === sizes.length &&
       analysis.summary.snapshot_id === snapshot.snapshot_id && analysis.summary.repository === snapshot.repository &&
@@ -99,11 +103,14 @@ function usable(value: BrowserSnapshot): boolean {
           !Number.isSafeInteger(edge.line) || edge.line! < 1 || edge.line! > lineCounts.get(source.path)! ||
           (edge.column !== null && (!Number.isSafeInteger(edge.column) || edge.column < 0))) return false
         edgeIds.add(edge.id)
+        const sourceNative = !!cDialect(source.path)
+        const targetNative = !!cDialect(target.path)
         if (edge.relationship === 'IMPORTS') return source.kind === 'module' && target.kind === 'module' &&
-          (!cDialect(source.path) || source.qualified_name === source.path) &&
-          (!cDialect(target.path) || target.qualified_name === target.path)
+          sourceNative === targetNative && (!sourceNative ||
+            (source.qualified_name === source.path && target.qualified_name === target.path))
         return edge.relationship === 'CONTAINS' && source.path === target.path && edge.line === target.start_line &&
-          (target.kind !== 'module' || (cDialect(target.path) !== undefined && target.qualified_name !== target.path))
+          (!sourceNative || (source.id !== target.id && source.start_line! <= target.start_line! && source.end_line! >= target.end_line!)) &&
+          (target.kind !== 'module' || (targetNative && target.qualified_name !== target.path))
       }) &&
       analysis.diagnostics.every(item => Number.isSafeInteger(item.line) && item.line > 0 &&
         item.line <= Math.max(1, lineCounts.get(item.path) ?? 0) && lineCounts.has(item.path) &&

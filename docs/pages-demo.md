@@ -144,8 +144,12 @@ still stays unresolved. Angle-bracket, macro-based and conditional quoted
 includes have separate diagnostics. Build flags, include paths, macro expansion,
 conditional branch selection, linker dependencies and runtime calls are outside
 this analysis. Declaration nodes label syntax even when that code is inside a
-conditional branch. Malformed C and C++ files stay readable without declaration
-or include edges from that file. C/C++ snapshots use a new IndexedDB scope and
+conditional branch. Template citations start at the template declaration.
+Files the grammar cannot parse stay readable without declaration or include
+edges from their contents. This can affect valid C++ that relies on compiler
+features or preprocessing. For example, the pinned cxxopts header uses
+angle-bracket header tests inside `__has_include` and declaration macros.
+C/C++ snapshots use a new IndexedDB scope and
 analyzer version. Previously released Java, JS/TS and Python keys stay compatible.
 
 The local stack retains its account and project features, uploads, learning
