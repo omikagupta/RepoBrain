@@ -527,7 +527,7 @@ test.describe('browser JavaScript and TypeScript analysis', () => {
     await importEdge.getByRole('link', { name: 'java/Main.java:2' }).click()
     const evidence = page.getByRole('region', { name: 'Evidence inspector' })
     await expect(evidence).toContainText('import lib.Helper;')
-    const link = 'https://github.com/example/mixed-project/blob/' + sha + '/java/Main.java#L2'
+    const link = 'https://github.com/example/mixed-project/blob/' + sha + '/java/Main.java#L2-L6'
     await expect(evidence.getByRole('link', { name: 'GitHub' })).toHaveAttribute('href', link)
     await page.reload()
     await expect(evidence.getByRole('link', { name: 'GitHub' })).toHaveAttribute('href', link)
