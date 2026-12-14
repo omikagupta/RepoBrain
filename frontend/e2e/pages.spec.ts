@@ -409,12 +409,13 @@ test.describe('browser JavaScript and TypeScript analysis', () => {
   const files: Record<string, string> = {
     'LICENSE': 'MIT',
     'app.tsx': "import { Panel } from './ui/Panel';\r\nimport './boot.js';\r\nimport './lib';\r\nimport './ambiguous';\r\nimport './missing';\r\nimport 'react';\r\nimport './theme.css';\r\nimport('./later');\r\nrequire('./old');\r\nimport '../escape';\r\nimport type { Model } from './model';\r\nexport const App = () => <Panel />;\r\n",
-    'boot.js': 'export function boot() { return true; }\n',
+    'boot.js': "export function boot() { return true; }\nimport './lib//index.ts';\nexport { Panel } from './ui/Panel.jsx';\n",
     'lib/index.ts': 'export class Library {\n  async run(): Promise<number> { return 42; }\n}\n',
     'broken.ts': 'function broken( \n',
     'ambiguous.js': 'export const item = 1;\n',
     'ambiguous.ts': 'export const item = 2;\n',
-    'model.ts': "import { type Other } from './other';\nexport interface Model {}\n",
+    'ambiguous/index.ts': 'export const item = 3;\n',
+    'model.ts': "import { type Other } from './other';\nexport interface Model {}\nimport Alias = Namespace.Member;\n",
     'other.ts': 'export interface Other {}\n',
     'ui/Panel.jsx': 'export function Panel() {\n  return <button>Run</button>;\n}\n',
     'python.py': 'def keep_python():\n    return True\n',
@@ -457,6 +458,10 @@ test.describe('browser JavaScript and TypeScript analysis', () => {
     await expect(page.getByText(/unsupported.*Dynamic import or CommonJS require/)).toHaveCount(2)
     await expect(page.getByText(/unsupported.*leaves the repository/)).toBeVisible()
     await expect(page.getByText(/unsupported.*Type-only/)).toHaveCount(2)
+    await expect(page.getByText(/ambiguous.*ambiguous\/index\.ts/)).toBeVisible()
+    await expect(page.getByText(/unsupported.*Non-canonical relative import path/)).toBeVisible()
+    await expect(page.getByText(/unsupported.*Re-export resolution/)).toBeVisible()
+    await expect(page.getByText(/unsupported.*TypeScript import assignment/)).toBeVisible()
     await expect(page.getByText(/syntax.*Syntax errors/)).toBeVisible()
     await page.getByRole('link', { name: 'See connections' }).click()
     await page.getByLabel('Node kind').selectOption('module')
@@ -471,6 +476,7 @@ test.describe('browser JavaScript and TypeScript analysis', () => {
     }
     await outgoing.getByRole('link', { name: 'app.tsx:12' }).click()
     await expect(page.getByRole('region', { name: 'Evidence inspector' })).toContainText('export const App = () => <Panel />;')
+    await expect(page.getByRole('link', { name: 'GitHub', exact: true })).toHaveAttribute('href', 'https://github.com/example/mixed-project/blob/' + sha + '/app.tsx#L12')
     await page.getByRole('link', { name: 'Dependency graph', exact: true }).click()
     await page.getByLabel('Node kind').selectOption('method')
     await page.getByLabel('Exact file path').fill('lib/index.ts')
@@ -479,6 +485,16 @@ test.describe('browser JavaScript and TypeScript analysis', () => {
     const inspector = page.getByRole('region', { name: 'Selected node inspector' })
     await expect(inspector).toContainText('lib/index.ts:2')
     await expect(inspector).toContainText('async')
+    await inspector.getByRole('button', { name: 'Inspect source' }).click()
+    await expect(page.getByRole('link', { name: 'GitHub', exact: true }).last()).toHaveAttribute('href', 'https://github.com/example/mixed-project/blob/' + sha + '/lib/index.ts#L2')
+    for (const [path, name] of [['boot.js', 'boot.js.boot'], ['ui/Panel.jsx', 'ui/Panel.jsx.Panel']]) {
+      await page.getByLabel('Node kind').selectOption('function')
+      await page.getByLabel('Exact file path').fill(path)
+      await page.getByRole('button', { name: 'Apply filters' }).click()
+      await page.getByRole('button', { name: name + ' ' + path, exact: true }).click()
+      await expect(inspector).toContainText(path + ':1')
+      await expect(inspector.getByRole('link', { name: 'Open file' })).toHaveAttribute('href', new RegExp('line=1$'))
+    }
     await page.getByRole('link', { name: 'Code search', exact: true }).click()
     await page.getByLabel('Search query').fill('keep_python')
     await page.getByRole('button', { name: 'Search', exact: true }).click()

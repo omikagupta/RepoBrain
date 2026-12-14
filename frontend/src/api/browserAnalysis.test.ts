@@ -12,7 +12,7 @@ it('preserves the released Python key and versions mixed analysis separately', (
   const python = browserProfile({ 'module.py': file })
   const mixed = browserProfile({ 'module.py': file, 'module.tsx': file })
   expect(browserKey(snapshot, python)).toBe('example/repo:' + snapshot.commit_sha + ':bounded-python-v1:python-tree-sitter-v2')
-  expect(browserKey(snapshot, mixed)).toBe('example/repo:' + snapshot.commit_sha + ':bounded-python-js-ts-v1:python-js-ts-tree-sitter-v1')
+  expect(browserKey(snapshot, mixed)).toBe('example/repo:' + snapshot.commit_sha + ':bounded-python-js-ts-v1:python-js-ts-tree-sitter-v2')
 })
 
 it('selects only the supported source dialects', () => {

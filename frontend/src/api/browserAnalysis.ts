@@ -2,7 +2,7 @@ import type { GraphEdge, GraphNode, GraphSummary } from './contracts'
 import type { ImportedSnapshot } from './githubImport'
 
 const pythonProfile = { analyzer: 'python-tree-sitter-v2', scope: 'bounded-python-v1' } as const
-const combinedProfile = { analyzer: 'python-js-ts-tree-sitter-v1', scope: 'bounded-python-js-ts-v1' } as const
+const combinedProfile = { analyzer: 'python-js-ts-tree-sitter-v2', scope: 'bounded-python-js-ts-v1' } as const
 type BrowserProfile = typeof pythonProfile | typeof combinedProfile
 export type AnalysisBudget = { visits: number }
 

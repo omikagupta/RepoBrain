@@ -29,6 +29,9 @@ function resolveImport(path: string, specifier: string, available: ReadonlySet<s
   if (!specifier.startsWith('./') && !specifier.startsWith('../')) {
     return { kind: 'external', detail: 'Bare package name or configured alias: ' + specifier }
   }
+  if (specifier.includes('//')) {
+    return { kind: 'unsupported', detail: 'Non-canonical relative import path: ' + specifier }
+  }
   const parts = path.split('/').slice(0, -1)
   for (const part of specifier.split('/')) {
     if (part === '..') {
@@ -140,6 +143,8 @@ export async function analyzeScript(input: ImportedSnapshot, budget: AnalysisBud
               if (found.length >= graphLimits.visits) throw Error('The project exceeds the browser import limit.')
               found.push({ origin: module, specifier: literal.slice(1, -1), line, column: syntax.startPosition.column })
             }
+          } else if (syntax.type === 'import_alias') {
+            report(path, line, 'unsupported', 'TypeScript import assignment')
           } else if (syntax.type === 'call_expression') {
             const target = syntax.childForFieldName('function')?.text
             if (target === 'import' || target === 'require' || target === 'require.resolve') {
