@@ -104,9 +104,28 @@ generation can still time out or fail validation.
    cancelled transaction leaves existing records intact.
 4. pages.manifest, pages.nodes, pages.neighborhood, pages.search and pages.source
    in frontend/src/api/pages.ts reopen the validated data and feed the existing
-   workbench. Choose **Start reading**, **Find code**, or **See connections**
-   from the import overview. The browser flow has no RepoBrain backend endpoint
-   or PostgreSQL write.
+   workbench. The browser flow has no RepoBrain backend endpoint or PostgreSQL
+   write.
+5. On the import overview, **Partial repository coverage** shows saved-file
+   language counts, the number of files sent through analysis, and graph
+   counts. Open **Import size and license** for the input limits applied to
+   this snapshot and expand **How connections were found** for diagnostics
+   with source links. Available per-kind counts can be lower than the recorded
+   total when the worker caps displayed diagnostics.
+6. **Understand this repository** suggests a starting file, a connected
+   neighborhood where one exists, and a keyword search to try after reading.
+   Overview in frontend/src/features/repository.tsx uses BrowserOverview in
+   frontend/src/features/browserOverview.tsx only for browser imports.
+   browserGuide in frontend/src/features/browserGuide.ts uses filename and
+   graph signals from the completed IndexedDB record. It counts distinct
+   cross-file import/include neighbors, prefers non-test/example files, and
+   breaks equal ranks by path. These suggestions are reading clues. This
+   code does not establish an entry point, execution order or runtime calls.
+7. **Start reading** opens Source Explorer at a saved declaration line
+   when available. **See connections** opens Graph Studio on the suggested
+   file and direction if the graph has a match. **Find code** opens the
+   existing keyword search. The guide is recomputed on refresh from the same
+   pinned snapshot and has no separate progress data or browser storage key.
 
 Trace a relative import from the pinned source through the worker and Graph
 Studio. Then introduce two possible module paths in a fixture and explain
