@@ -24,10 +24,14 @@ function useSample() {
       pages.source(id, parserPath, line, line + 7, signal),
       pages.neighborhood(id, parser.id, 'outgoing', 1, ['IMPORTS'], signal),
     ])
-    const dependencies = neighborhood.edges.flatMap(edge => {
+    const imports = new Map<string, { id: string; path: string; line: number }>()
+    for (const edge of neighborhood.edges) {
       const target = neighborhood.nodes.find(node => node.id === edge.target_id)
-      return target && edge.line != null ? [{ id: edge.id, path: target.path, line: edge.line }] : []
-    })
+      if (!target || edge.line == null) continue
+      const statement = target.path + ':' + edge.line
+      imports.set(statement, { id: statement, path: target.path, line: edge.line })
+    }
+    const dependencies = [...imports.values()]
     return { identity, files, summary, excerpt, dependencies, parser, line, base: '/snapshots/' + id }
   } })
 }

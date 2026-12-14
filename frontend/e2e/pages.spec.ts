@@ -40,10 +40,14 @@ test('search, source and graph work from a project subpath without API requests'
   await expect(trace).toHaveAttribute('aria-pressed', 'true')
   await expect(preview.getByRole('link', { name: 'Explore the graph' })).toBeVisible()
   const parser = bundle.nodes.find(node => node.kind === 'module' && node.path === 'src/tomli/_parser.py')!
+  const statements = new Map<string, number>()
   for (const edge of bundle.edges.filter(edge => edge.source_id === parser.id && edge.relationship === 'IMPORTS')) {
     const target = bundle.nodes.find(node => node.id === edge.target_id)!
-    await expect(preview.getByRole('link', { name: target.path + ' Import on line ' + edge.line })).toHaveAttribute(
-      'href', new RegExp('path=src%2Ftomli%2F_parser.py&line=' + edge.line + '$'))
+    if (edge.line != null) statements.set(target.path + ' Import on line ' + edge.line, edge.line)
+  }
+  for (const [label, line] of statements) {
+    await expect(preview.getByRole('link', { name: label, exact: true })).toHaveAttribute(
+      'href', new RegExp('path=src%2Ftomli%2F_parser.py&line=' + line + '$'))
   }
   await preview.getByRole('button', { name: 'Search', exact: true }).click()
   await expect(preview.getByRole('link', { name: /_parser.py/ }).first()).toBeVisible()
