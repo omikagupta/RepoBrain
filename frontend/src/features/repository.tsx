@@ -151,7 +151,7 @@ export function Overview({ snapshot }: { snapshot: Snapshot }) {
       </div>
       <details>
         <summary>How connections were found</summary>
-        <p>Python matches local module imports. JavaScript and TypeScript match static relative ES imports against the files saved in this snapshot. These matches describe the source and do not guarantee what loads at runtime. External or missing modules, ambiguous names, and unsupported syntax are listed below.</p>
+        <p>Python matches local module imports. JavaScript and TypeScript match static relative ES imports. Java matches explicit imports of uniquely named top-level types using their declared packages. All matches are limited to saved files and describe what the source says. The list below shows missing or ambiguous matches and unsupported forms such as Java static and wildcard imports.</p>
         <p>{coverage.analysis.summary.diagnostic_count} diagnostics. Showing up to {coverage.analysis.diagnostics.length}.</p>
         <ul>{coverage.analysis.diagnostics.map((item, index) => <li key={index}>
           <Link to={'/snapshots/' + id + '/source?' + new URLSearchParams({ path: item.path, line: String(item.line) })}>{item.path}:{item.line}</Link>

@@ -179,7 +179,7 @@ export async function importGitHub(url: string, ref: string, signal: AbortSignal
     count += 1
   }
   signal.throwIfAborted()
-  if (!count) fail('No supported UTF-8 Python, JavaScript or TypeScript source fit the import limits at this commit.')
+  if (!count) fail('No supported UTF-8 Python, JavaScript, TypeScript or Java source fit the import limits at this commit.')
   return { snapshot: { snapshot_id: crypto.randomUUID(), repository: canonical, commit_sha: sha },
     files, license: { id: spdx, path: licensePath, text: notice }, skipped, entries: entries.length, bytes }
 }

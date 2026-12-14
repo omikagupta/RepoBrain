@@ -74,7 +74,7 @@ browser-side workbench as Tomli. The import overview reports coverage,
 exclusions, and the pinned license notice.
 
 The beta accepts MIT, BSD-2-Clause, BSD-3-Clause, Apache-2.0, and 0BSD
-classification. It selects regular UTF-8 .py, .js, .jsx, .ts and .tsx files in path order and
+classification. It selects regular UTF-8 .py, .js, .jsx, .ts, .tsx and .java files in path order and
 allows up to 10,000 tree entries, 40 source fetch attempts, 128 KiB per file,
 2 MiB retained source, and 30 seconds per import. Symlinks, submodules,
 unsupported files, and oversized entries are skipped. A truncated tree,
@@ -93,7 +93,8 @@ Avoid redistributing imported source without checking the relevant notices.
 
 Imported projects support keyword search, source browsing, and static
 dependency graphs. The dedicated worker uses pinned web-tree-sitter 0.25.10
-with Python 0.25.0, JavaScript 0.25.0 and TypeScript/TSX 0.23.2 grammar WASM, with a 15-second deadline
+with Python 0.25.0, JavaScript 0.25.0, TypeScript/TSX 0.23.2 and Java 0.23.5
+grammar WASM, with a 15-second deadline
 and caps on syntax visits, nodes, edges and displayed diagnostics. It infers
 no runtime calls or symbol-import edges. Relative imports use the selected
 package context, and an optional leading src directory is treated as a source
@@ -113,8 +114,19 @@ CommonJS require, type-only statements, re-exports and compiler configuration
 are outside the supported resolver. Missing files stay unresolved. JS and TS
 source excerpts use plain text with original line numbers.
 
-A mixed-language analysis has its own IndexedDB key scope and analyzer
-version. The released Python-only keys continue to reopen.
+Java files appear as module nodes labelled with their declared package and
+filename. Classes, interfaces, enums and records share the class node kind.
+Constructors and declared methods share the method kind. Java import edges
+match an explicit qualified name to a unique top-level class, interface, enum
+or record in the saved files. Paths and build directory names do not determine
+package identity. Static, wildcard, nested-type and annotation-type imports
+are diagnosed. Missing and duplicate declarations cannot create import edges.
+The analyzer omits implicit same-package references, method calls, inheritance,
+local and anonymous classes, and build or module resolution. Java excerpts are
+plain numbered source.
+
+Java-containing analysis has its own IndexedDB scope and version. Released
+Python-only and Python/JS/TS records continue to reopen.
 
 The local stack retains its account and project features, uploads, learning
 progress, semantic search and optional generation.

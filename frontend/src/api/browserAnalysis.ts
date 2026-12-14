@@ -3,7 +3,8 @@ import type { ImportedSnapshot } from './githubImport'
 
 const pythonProfile = { analyzer: 'python-tree-sitter-v2', scope: 'bounded-python-v1' } as const
 const combinedProfile = { analyzer: 'python-js-ts-tree-sitter-v2', scope: 'bounded-python-js-ts-v1' } as const
-type BrowserProfile = typeof pythonProfile | typeof combinedProfile
+const javaProfile = { analyzer: 'python-js-ts-java-tree-sitter-v1', scope: 'bounded-python-js-ts-java-v1' } as const
+type BrowserProfile = typeof pythonProfile | typeof combinedProfile | typeof javaProfile
 export type AnalysisBudget = { visits: number }
 
 export function sourceLanguage(path: string) {
@@ -11,11 +12,14 @@ export function sourceLanguage(path: string) {
   if (/\.jsx?$/.test(path)) return 'javascript'
   if (path.endsWith('.tsx')) return 'tsx'
   if (path.endsWith('.ts')) return 'typescript'
+  if (path.endsWith('.java')) return 'java'
   return undefined
 }
 
 export function browserProfile(files: ImportedSnapshot['files']): BrowserProfile {
-  return Object.keys(files).every(path => sourceLanguage(path) === 'python') ? pythonProfile : combinedProfile
+  const languages = Object.keys(files).map(sourceLanguage)
+  if (languages.includes('java')) return javaProfile
+  return languages.every(language => language === 'python') ? pythonProfile : combinedProfile
 }
 export const graphLimits = { nodes: 2000, edges: 1500, visits: 150_000, diagnostics: 200 }
 export type DiagnosticKind = 'syntax' | 'ambiguous' | 'unsupported' | 'unresolved' | 'external'
