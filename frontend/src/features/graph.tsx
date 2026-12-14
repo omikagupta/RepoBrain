@@ -5,7 +5,7 @@ import { useQueries, useQuery } from '@tanstack/react-query'
 import { Focus, Layers3, Minus, Network, Plus, RotateCcw, Search } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { api } from '../api/client'
-import { publicDemo } from '../api/pages'
+import { importedSnapshot, publicDemo } from '../api/pages'
 import type { Direction, GraphEdge, GraphNode, Identity, NodeKind, Relationship } from '../api/contracts'
 import { uuidPattern } from '../api/validation'
 import { Busy, Empty, ErrorNotice, EvidencePanel, Heading } from '../ui'
@@ -147,7 +147,8 @@ export function GraphPage({ id, canDraft = false }: { id: string; canDraft?: boo
     edges: params.getAll('highlight-edge').filter((item) => uuidPattern.test(item)).slice(0, 2),
   }), [params])
   const direction = directions.find((item) => item === params.get('direction')) ?? 'both'
-  const relationship = relationships.find((item) => item === params.get('relationship')) ?? ''
+  const available = importedSnapshot(id)?.analysis.summary.supported_relationships ?? relationships
+  const relationship = available.find((item) => item === params.get('relationship')) ?? ''
   const mode = layouts.find((item) => item === params.get('layout')) ?? 'auto'
   const from = params.get('from') ?? ''
   const to = params.get('to') ?? ''
@@ -261,7 +262,7 @@ export function GraphPage({ id, canDraft = false }: { id: string; canDraft?: boo
         <div className="graph-options">
           <label className="field">Direction<select value={direction} onChange={(e) => setView('direction', e.target.value)}>{directions.map((item) => <option key={item} value={item}>{item === 'both' ? 'Bidirectional' : item}</option>)}</select></label>
           <label className="field">Depth<select disabled={!center} value={collapsed ? 0 : depth} onChange={(e) => select(center, e.target.value === '2' ? 2 : e.target.value === '0' ? 0 : 1)}><option value={0}>Selected node only</option><option value={1}>1 hop</option><option value={2}>2 hops</option></select></label>
-          <label className="field">Relationship<select value={relationship} onChange={(e) => setView('relationship', e.target.value)}><option value="">All relationships</option>{relationships.map((item) => <option key={item}>{item}</option>)}</select></label>
+          <label className="field">Relationship<select value={relationship} onChange={(e) => setView('relationship', e.target.value)}><option value="">All relationships</option>{available.map((item) => <option key={item}>{item}</option>)}</select></label>
           {!publicDemo && <label className="field">Layout<select value={mode} onChange={(e) => setView('layout', e.target.value)}>
             <option value="auto">Automatic</option><option value="hierarchical">Hierarchical</option><option value="network">Network</option>
           </select></label>}
@@ -309,7 +310,7 @@ export function GraphPage({ id, canDraft = false }: { id: string; canDraft?: boo
             mode={mode} snapshot={ready.data} truncation={{ neighborhood: query.data.truncated && !collapsed, rendering: display.truncated, pathSearch: !!routeData?.truncated }}
             parameters={{ selected: center, depth: collapsed ? 0 : depth, direction, relationship, layout: mode, from, to }} />
           <div className="legend">{kinds.map((item) => <span key={item}><i data-kind={item} style={{ background: palette[item] }} />{item}</span>)}
-            <span>Solid · Contains</span><span>Dashed · Imports</span><span>Dotted · Imports symbol</span>
+            <span>Solid · Contains</span><span>Dashed · Imports</span>{available.includes('IMPORTS_SYMBOL') && <span>Dotted · Imports symbol</span>}
             <span>→ Static direction. Runtime calls and inferred edges are outside this graph.</span>
           </div>
           {!publicDemo && <section className="pad sub-divider stack" aria-label="Graph statistics">

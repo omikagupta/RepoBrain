@@ -30,6 +30,7 @@ export default defineConfig(({ mode, command }) => {
   return {
     ...(mode === 'pages' ? { base: './', envPrefix: 'REPOBRAIN_PAGES_UNUSED_' } : {}),
     plugins: [react(), tailwindcss(), ...(hosted ? [hostedPolicy] : [])],
+    worker: { format: 'es' },
     server: {
       host: '127.0.0.1',
       proxy: { '/api': env.BACKEND_PROXY_TARGET || 'http://127.0.0.1:8000' },

@@ -78,9 +78,11 @@ classification. It selects regular UTF-8 Python files in path order and
 allows up to 10,000 tree entries, 40 source fetch attempts, 128 KiB per file,
 2 MiB retained source, and 30 seconds per import. Symlinks, submodules,
 unsupported files, and oversized entries are skipped. A truncated tree,
-failed verification, timeout, or cancelled request leaves any existing
-import available. Imports live in memory and clear on refresh. The workbench
-keeps one imported snapshot alongside the Tomli example.
+failed verification, timeout, or cancelled request leaves any previously saved
+snapshot available. The browser library keeps up to five completed imports
+alongside the built-in Tomli example. Use **Re-import** to load a saved commit
+into the form, **Delete** to remove one snapshot, and **Clear browser storage**
+to remove all imports. Browser quota or eviction can require re-importing.
 
 Anonymous GitHub quotas can be shared by users on the same network. Use the
 retry time shown when available or open Tomli. RepoBrain sends read-only
@@ -89,6 +91,18 @@ as text. It does not fetch submodules or run repository code. Repository-level
 license classification does not certify the terms of every individual file.
 Avoid redistributing imported source without checking the relevant notices.
 
-Imported projects support keyword search and source browsing. Tomli retains
-its prepared graph. Persistent projects, uploads, learning progress,
-semantic search and optional generation remain features of the local stack.
+Imported projects support keyword search, source browsing, and static Python
+dependency graphs. The dedicated worker uses pinned web-tree-sitter 0.25.10
+and tree-sitter-python 0.25.0 WASM modules (both MIT), with a 15-second deadline
+and caps on syntax visits, nodes, edges and displayed diagnostics. It infers
+no runtime calls or symbol-import edges. Relative imports use the selected
+package context, and an optional leading src directory is treated as a source
+root. Dotted names require a unique regular package at each parent level.
+Namespace packages and runtime path changes are outside this analysis.
+Duplicate module paths and package attributes that cannot be distinguished
+from submodules are ambiguous. Missing or external modules and
+unsupported relationships are reported without guessed edges. Syntax-error
+files stay readable and are omitted from definition and import analysis.
+
+The local stack retains its account and project features, uploads, learning
+progress, semantic search and optional generation.
