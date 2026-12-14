@@ -15,9 +15,11 @@ import { WorkspacePage } from './features/workspace'
 import { SourcePage } from './features/source'
 import { ResearchPage } from './features/research'
 import { useDemo } from './features/demo'
-import { publicDemo } from './api/pages'
+import { importedSnapshot, publicDemo } from './api/pages'
 import { GitHubImportPage } from './features/githubImport'
 import { LandingPage } from './features/landing'
+import { SampleOverview } from './features/sampleWorkspace'
+import { useWorkbenchTheme } from './features/workbenchTheme'
 import { ProjectsPage } from './features/projects'
 import { Understander } from './features/understanding'
 import { Learning } from './features/learning'
@@ -46,9 +48,7 @@ function Mark() {
 const wordmark = <><span className="brand-mark"><Mark /></span><strong>RepoBrain</strong></>
 
 function Shell({ snapshot, id, children }: { snapshot?: Snapshot; id?: string; children: React.ReactNode }) {
-  const [theme, setTheme] = useState(() => {
-    try { return localStorage.getItem('repobrain.theme') === 'dark' ? 'dark' : 'light' } catch { return 'light' }
-  })
+  const { theme, toggleTheme } = useWorkbenchTheme()
   const [collapsed, setCollapsed] = useState(() => {
     try { return localStorage.getItem('repobrain.sidebar') === 'collapsed' } catch { return false }
   })
@@ -62,8 +62,11 @@ function Shell({ snapshot, id, children }: { snapshot?: Snapshot; id?: string; c
     '/': 'Project dashboard', '/projects': 'Projects', '/conversations': 'Conversation library',
   }[location.pathname] ?? 'Repository workspace')
   const repositoryRoute = hosted ? '/' : '/repositories'
-  return <div className="shell" data-theme={theme} data-collapsed={collapsed}>
-    <a href="#workspace-main" className="skip">Skip to content</a>
+  return <div className={'shell' + (publicDemo ? ' public-workbench' : '')} data-theme={theme} data-collapsed={collapsed}>
+    <a href="#workspace-main" className="skip" onClick={event => {
+      event.preventDefault()
+      document.getElementById('workspace-main')?.focus()
+    }}>Skip to content</a>
     <aside className="sidebar">
       <div className="brand-row"><Link to="/" aria-label="RepoBrain home" className="brand">{wordmark}</Link>
         <button className="icon-btn collapse-toggle" type="button" aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} aria-expanded={!collapsed} aria-controls="workspace-navigation" onClick={() => {
@@ -89,7 +92,7 @@ function Shell({ snapshot, id, children }: { snapshot?: Snapshot; id?: string; c
           <NavLink to="/projects" aria-label="Projects"><GitFork size={17} /><span>Projects</span></NavLink>
           <NavLink to="/conversations" aria-label="Conversation library"><BookOpen size={17} /><span>Conversation library</span></NavLink>
         </>}
-        {publicDemo && <NavLink to="/import" aria-label="Explore a GitHub repository"><GitFork size={17} /><span>Explore a GitHub repository</span></NavLink>}
+        {publicDemo && <NavLink to="/import" aria-label="Import a GitHub repository"><GitFork size={17} /><span>Import a GitHub repository</span></NavLink>}
         {id && <div className="nav-section">EXPLORE SNAPSHOT</div>}
         {id && items.filter(({ key }) => key !== 'research' && (key !== 'answers' || (!demo.readOnly && !snapshot?.source_digest))
           && (!['understanding', 'learning'].includes(key) || !demo.readOnly)).map(({ key, label, icon: Icon }) => {
@@ -103,14 +106,10 @@ function Shell({ snapshot, id, children }: { snapshot?: Snapshot; id?: string; c
     <div className="work-area">
       <header className="topbar"><nav aria-label="Breadcrumb" className="breadcrumb"><Link to={id ? '/snapshots/' + id + '/overview' : '/'}>{snapshot?.repository ?? 'Workspace'}</Link><ChevronRight size={13} className="separator" /><strong aria-current="page">{section}</strong></nav>
         <div className="row top-actions">{snapshot && <span className="commit-pill" title={snapshot.source_digest ?? snapshot.commit_sha}><GitBranch size={14} /><code>{(snapshot.source_digest ?? snapshot.commit_sha).slice(0, 12)}</code></span>}
-          <button className="icon-btn" aria-label={theme === 'dark' ? 'Use light theme' : 'Use dark theme'} type="button" onClick={() => {
-            const next = theme === 'dark' ? 'light' : 'dark'
-            setTheme(next)
-            try { localStorage.setItem('repobrain.theme', next) } catch { /* preference is optional */ }
-          }}>{theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}</button></div>
+          <button className="icon-btn" aria-label={theme === 'dark' ? 'Use light theme' : 'Use dark theme'} type="button" onClick={toggleTheme}>{theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}</button></div>
       </header>
       <main id="workspace-main" className="main" tabIndex={-1}>
-        {publicDemo && <p className="notice">Public interactive demo · Import a small public Python, JavaScript, TypeScript, Java, C or C++ repository to search, read source and trace static connections. AI and synced workspace features require the full application. <a href={import.meta.env.BASE_URL + 'TOMLI-LICENSE.txt'}>Tomli license</a></p>}
+        {publicDemo && <p className="notice public-workbench-note">Public interactive demo · Search, source and graphs run in this browser. <a href={import.meta.env.BASE_URL + 'TOMLI-LICENSE.txt'}>Tomli license</a></p>}
         {children}
       </main>
     </div>
@@ -143,7 +142,8 @@ function SnapshotRoute() {
     {record && (record.state === 'pending' || record.state === 'running') && <div className="notice polling"><Activity size={16} /> Ingestion is {record.state}. <button className="quiet" onClick={snapshot.refresh}>Refresh status</button></div>}
     {page === 'repository' && <RepositoryPage key={snapshotId} id={snapshotId} snapshot={record} />}
     {page === 'research' && <ResearchPage />}
-    {record && page === 'overview' && <Overview key={snapshotId} snapshot={record} />}
+    {record && page === 'overview' && (publicDemo && !importedSnapshot(snapshotId)
+      ? <SampleOverview /> : <Overview key={snapshotId} snapshot={record} />)}
     {record && !['overview', 'repository', 'research'].includes(page) && (record.state !== 'completed'
       ? <Empty>Ingestion must complete before opening this workspace.</Empty>
       : page === 'understanding' ? demo.readOnly ? <Empty>Project Understander is unavailable in this demo.</Empty> : <Understander key={snapshotId} id={snapshotId} canGenerate={canGenerate} />

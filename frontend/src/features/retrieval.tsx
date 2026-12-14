@@ -46,7 +46,8 @@ function useSubmission<T>(id: string, name: string, execute: (input: Submission,
 }
 
 export function SearchPage({ id, canDraft = false }: { id: string; canDraft?: boolean }) {
-  const [text, setText] = useState('')
+  const [params] = useSearchParams()
+  const [text, setText] = useState(() => publicDemo ? (params.get('q') ?? '').slice(0, 256) : '')
   const [mode, setMode] = useState<Mode>('lexical')
   const [limit, setLimit] = useState('10')
   const [selection, setSelection] = useState<string | null>(null)
@@ -55,14 +56,14 @@ export function SearchPage({ id, canDraft = false }: { id: string; canDraft?: bo
   const hit = results?.results.find((item) => item.chunk_id === selection) ?? results?.results[0]
   const submittedMode = modes.find((entry) => entry.id === request.submission?.mode)
   return <div className="page-stack">
-    <Heading eyebrow="Retrieval" title="Code search">{publicDemo ? 'Find names or words in the files available in this browser snapshot.' : 'Find source evidence in this snapshot using one of the available retrieval modes.'}</Heading>
+    <Heading eyebrow={publicDemo ? 'Saved source' : 'Retrieval'} title="Code search">{publicDemo ? 'Find a function, class or word in this snapshot. Choose a match to read its source.' : 'Find source evidence in this snapshot using one of the available retrieval modes.'}</Heading>
     <form className="panel pad stack" onSubmit={(e: FormEvent) => {
       e.preventDefault()
       if (Number(limit) >= 1 && Number(limit) <= 30 && request.submit(text, mode, Number(limit))) setSelection(null)
     }}>
       <label className="field">Search query<input placeholder="Search a symbol, concept, or code token" required maxLength={mode === 'vector' ? 512 : 256} value={text} onChange={(event) => setText(event.target.value)} /></label>
       <div className="form-row">{publicDemo
-        ? <p>All query tokens must match within one source excerpt. Vector, hybrid, graph-enhanced retrieval and AI answers are unavailable in this demo.</p>
+        ? <details><summary>How search works</summary><p>All search words must appear in the same excerpt. Semantic search and AI answers require the local app.</p></details>
         : hosted
         ? <p>Lexical search is available. Vector, hybrid, graph-enhanced retrieval and AI answers are disabled in hosted mode.</p>
         : <ModeSelect mode={mode} onChange={setMode} />}

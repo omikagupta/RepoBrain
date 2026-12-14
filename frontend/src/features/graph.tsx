@@ -239,7 +239,7 @@ export function GraphPage({ id, canDraft = false }: { id: string; canDraft?: boo
   }
   const nodeById = new Map(displayNodes.map((node) => [node.id, node]))
   const direct = connections(displayEdges, center)
-  return <div className="page-stack"><Heading eyebrow="Code relationships" title={publicDemo ? 'Dependency graph' : 'Graph Studio'}>Browse stored nodes and expand a bounded, directed neighborhood.</Heading>
+  return <div className="page-stack"><Heading eyebrow="Code relationships" title={publicDemo ? 'Dependency graph' : 'Graph Studio'}>{publicDemo ? 'Choose a file or symbol, then follow an import to the source line that connects it.' : 'Browse stored nodes and expand a bounded, directed neighborhood.'}</Heading>
     {ready.isPending && <Busy>Checking graph readiness</Busy>}
     {ready.isError && <ErrorNotice error={ready.error} />}
     {ready.data && !ready.data.graph_analyzed && <Empty>Analyze this snapshot from the repository workspace before using the graph.</Empty>}

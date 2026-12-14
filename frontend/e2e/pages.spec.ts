@@ -25,24 +25,56 @@ test('search, source and graph work from a project subpath without API requests'
     if (url.origin !== origin || url.pathname.includes('/api/')) external.push(url.pathname)
   })
   await page.goto('./')
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText(/Understand code\.\s*Beyond the file\./)
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Understand unfamiliar codebases, faster.')
+  const skip = page.getByRole('button', { name: 'Skip to content' })
+  await skip.focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('main')).toBeFocused()
   await expect(page.getByRole('link', { name: 'View GitHub' })).toHaveAttribute('href', 'https://github.com/omikagupta/RepoBrain')
-  const screenshot = page.getByRole('img', { name: /ranked code search/ })
-  await expect(screenshot).toBeVisible()
-  await expect.poll(() => screenshot.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
-  await page.getByRole('button', { name: 'Workflow', exact: true }).click()
+  const preview = page.getByRole('region', { name: 'Interactive Tomli preview' })
+  await expect(preview).toContainText('def parse_value')
+  await page.getByRole('button', { name: 'How it works', exact: true }).click()
   await expect(page.locator('#product-workflow')).toBeFocused()
-  const trace = page.getByRole('button', { name: /Trace/ })
+  const trace = preview.getByRole('button', { name: 'Connections' })
   await trace.click()
   await expect(trace).toHaveAttribute('aria-pressed', 'true')
-  await expect(page.getByRole('img', { name: 'Directed dependency neighborhood for the Tomli parser' })).toBeVisible()
-  await page.getByRole('link', { name: 'Launch Workbench' }).click()
+  await expect(preview.getByRole('link', { name: 'Explore the graph' })).toBeVisible()
+  const parser = bundle.nodes.find(node => node.kind === 'module' && node.path === 'src/tomli/_parser.py')!
+  const statements = new Map<string, number>()
+  for (const edge of bundle.edges.filter(edge => edge.source_id === parser.id && edge.relationship === 'IMPORTS')) {
+    const target = bundle.nodes.find(node => node.id === edge.target_id)!
+    if (edge.line != null) statements.set(target.path + ' Import on line ' + edge.line, edge.line)
+  }
+  for (const [label, line] of statements) {
+    await expect(preview.getByRole('link', { name: label, exact: true })).toHaveAttribute(
+      'href', new RegExp('path=src%2Ftomli%2F_parser.py&line=' + line + '$'))
+  }
+  await preview.getByRole('button', { name: 'Search', exact: true }).click()
+  await expect(preview.getByRole('link', { name: /_parser.py/ }).first()).toBeVisible()
+  await preview.getByLabel('Search the sample').fill('nonexistent_preview_symbol')
+  await preview.getByRole('button', { name: 'Find in Tomli', exact: true }).click()
+  await expect(preview.getByText(/No matching source/)).toBeVisible()
+  await page.getByRole('link', { name: 'Explore a sample project' }).click()
   await expect(page.getByText(/Public interactive demo/)).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'hukkin/tomli' })).toBeVisible()
+  await page.getByRole('link', { name: 'Skip to content' }).focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('main')).toBeFocused()
   await expect(page.getByRole('heading', { name: 'hukkin/tomli' })).toBeVisible()
   if (process.env.REPOBRAIN_SCREENSHOTS) await page.screenshot({ path: test.info().outputPath('workspace-overview.png') })
   await expect(page.getByRole('link', { name: 'AI answers' })).toHaveCount(0)
-  await page.getByRole('link', { name: 'Code search', exact: true }).click()
-  await page.getByLabel('Search query').fill('parse_value')
+  await page.getByRole('link', { name: 'Read the parser' }).click()
+  await expect(page.getByRole('region', { name: 'Evidence inspector' })).toContainText('def parse_value')
+  await page.getByRole('button', { name: 'src/tomli/_re.py', exact: true }).click()
+  await expect(page.getByLabel('Exact file path')).toHaveValue('src/tomli/_re.py')
+  await page.goBack()
+  await expect(page.getByLabel('Exact file path')).toHaveValue('src/tomli/_parser.py')
+  await expect(page.getByRole('region', { name: 'Evidence inspector' })).toContainText('def parse_value')
+  await page.getByRole('link', { name: 'See this file in the graph' }).click()
+  await expect(page.getByLabel('Exact file path')).toHaveValue('src/tomli/_parser.py')
+  await page.getByRole('link', { name: 'Overview', exact: true }).click()
+  await page.getByRole('link', { name: 'Search for parse_value' }).click()
+  await expect(page.getByLabel('Search query')).toHaveValue('parse_value')
   await page.getByRole('button', { name: 'Search', exact: true }).click()
   await expect(page.getByRole('region', { name: 'Search results' })).toContainText('_parser.py')
   if (process.env.REPOBRAIN_SCREENSHOTS) await page.screenshot({ path: test.info().outputPath('code-search.png') })
@@ -67,7 +99,8 @@ test('search, source and graph work from a project subpath without API requests'
   await page.getByRole('link', { name: 'Research & evaluation' }).click()
   await expect(page.getByRole('table')).toBeVisible()
   await page.getByRole('link', { name: 'Back to landing page' }).click()
-  await expect(page.getByRole('link', { name: 'Launch Workbench' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Explore a sample project' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Use light theme' })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
   expect(external).toEqual([])
 })
@@ -142,7 +175,7 @@ test.describe('browser GitHub import', () => {
       else await route.abort()
     })
     await page.goto('./')
-    await page.getByRole('link', { name: 'Explore a GitHub repository' }).click()
+    await page.getByRole('link', { name: 'Import a GitHub repository' }).click()
   })
 
   test('pins and shows partial coverage, then searches and reads imported source', async ({ page }) => {
@@ -254,7 +287,7 @@ test.describe('browser GitHub import', () => {
     await inspector.getByRole('link', { name: 'Open file' }).click()
     await expect(page.getByRole('region', { name: 'Evidence inspector' })).toContainText('@decorator')
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
-    await page.getByRole('link', { name: 'Explore a GitHub repository' }).click()
+    await page.getByRole('link', { name: 'Import a GitHub repository' }).click()
     await expect(page.getByRole('link', { name: /example\/python-project ·/ })).toBeVisible()
     await page.getByRole('button', { name: 'Re-import' }).click()
     await expect(page.getByLabel('Branch, tag or commit (optional)')).toHaveValue(sha)
@@ -270,7 +303,7 @@ test.describe('browser GitHub import', () => {
     await page.getByRole('button', { name: 'Import and analyse' }).click()
     await expect(page.getByRole('heading', { name: 'Partial repository coverage' })).toBeVisible()
     const saved = page.url()
-    await page.getByRole('link', { name: 'Explore a GitHub repository' }).click()
+    await page.getByRole('link', { name: 'Import a GitHub repository' }).click()
     await page.evaluate(() => {
       const put = IDBObjectStore.prototype.put
       IDBObjectStore.prototype.put = function (...args: Parameters<typeof put>) {
@@ -346,7 +379,7 @@ test.describe('browser GitHub import', () => {
       await page.getByLabel('Branch, tag or commit (optional)').fill(revision)
       await page.getByRole('button', { name: 'Import and analyse' }).click()
       await expect(page.getByRole('link', { name: 'See connections' })).toBeVisible()
-      await page.getByRole('link', { name: 'Explore a GitHub repository' }).click()
+      await page.getByRole('link', { name: 'Import a GitHub repository' }).click()
     }
     const library = page.getByRole('region', { name: 'Saved in this browser' })
     await expect(library.getByRole('button', { name: 'Re-import' })).toHaveCount(5)
@@ -360,7 +393,7 @@ test.describe('browser GitHub import', () => {
     await page.getByRole('button', { name: 'Import and analyse' }).click()
     await expect(page.getByRole('link', { name: 'See connections' })).toBeVisible()
     expect(new URL(page.url()).hash).toBe(href)
-    await page.getByRole('link', { name: 'Explore a GitHub repository' }).click()
+    await page.getByRole('link', { name: 'Import a GitHub repository' }).click()
     await expect(library.getByRole('button', { name: 'Re-import' })).toHaveCount(5)
   })
 
@@ -369,7 +402,7 @@ test.describe('browser GitHub import', () => {
     await page.getByRole('button', { name: 'Import and analyse' }).click()
     await expect(page.getByRole('link', { name: 'See connections' })).toBeVisible()
     const previous = page.url()
-    await page.getByRole('link', { name: 'Explore a GitHub repository' }).click()
+    await page.getByRole('link', { name: 'Import a GitHub repository' }).click()
     await page.evaluate(() => {
       const put = IDBObjectStore.prototype.put
       IDBObjectStore.prototype.put = function (...args: Parameters<typeof put>) {
@@ -412,7 +445,7 @@ test.describe('browser GitHub import', () => {
     }))
     await page.reload()
     await expect(page.getByText(/If browser storage was cleared, import it again/)).toBeVisible()
-    await page.getByRole('link', { name: 'Explore a GitHub repository' }).click()
+    await page.getByRole('link', { name: 'Import a GitHub repository' }).click()
     await expect(page.getByText(/Some stored snapshots could not be reopened/)).toBeVisible()
   })
 
@@ -510,7 +543,7 @@ test.describe('browser JavaScript and TypeScript analysis', () => {
       else await route.abort()
     })
     await page.goto('./')
-    await page.getByRole('link', { name: 'Explore a GitHub repository' }).click()
+    await page.getByRole('link', { name: 'Import a GitHub repository' }).click()
     await page.getByLabel('Public GitHub repository URL').fill('https://github.com/example/mixed-project')
   })
 
@@ -642,7 +675,7 @@ test.describe('browser JavaScript and TypeScript analysis', () => {
     await outgoing.getByRole('button', { name: 'sample', exact: true }).click()
     await expect(outgoing.getByRole('button', { name: 'sample::Box', exact: true })).toBeVisible()
     await page.getByRole('link', { name: 'Back to landing page' }).click()
-    await page.getByRole('link', { name: 'Explore a GitHub repository' }).click()
+    await page.getByRole('link', { name: 'Import a GitHub repository' }).click()
     page.once('dialog', dialog => dialog.accept())
     await page.getByRole('button', { name: 'Delete example/mixed-project' }).click()
     await expect(page.getByText('No saved imports yet.')).toBeVisible()
@@ -666,7 +699,7 @@ test.describe('browser JavaScript and TypeScript analysis', () => {
     await page.getByRole('button', { name: 'Import and analyse' }).click()
     await expect(page.getByRole('link', { name: 'See connections' })).toBeVisible()
     await page.getByRole('link', { name: 'Back to landing page' }).click()
-    await page.getByRole('link', { name: 'Explore a GitHub repository' }).click()
+    await page.getByRole('link', { name: 'Import a GitHub repository' }).click()
     await page.evaluate(async () => {
       await new Promise<void>((resolve, reject) => {
         const request = indexedDB.open('repobrain-browser', 1)
