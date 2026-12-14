@@ -40,7 +40,7 @@ export function LandingPage({ wordmark }: { wordmark: React.ReactNode }) {
           <Link to="/workbench" className="button quiet">Launch Workbench</Link>
           <a className="button quiet" href={repo}><Github size={16} /> View GitHub</a>
         </div>
-        <small>Import a small public Python, JavaScript, TypeScript or Java repository or open Tomli instantly.</small>
+        <small>Import a small public Python, JavaScript, TypeScript, Java, C or C++ repository or open Tomli instantly.</small>
         </div>
         <figure><img src={searchScreenshot} alt="RepoBrain workbench showing ranked code search results and highlighted Tomli source" fetchPriority="high" /><figcaption>Code search in the full RepoBrain workbench</figcaption></figure>
       </section>
@@ -68,7 +68,7 @@ export function LandingPage({ wordmark }: { wordmark: React.ReactNode }) {
           <li><h3>Explore the evidence</h3><p>The React and Cytoscape.js workbench displays ranked excerpts, graph neighborhoods and pinned source links.</p></li>
         </ol>
         <p className="product-stack">React · TypeScript · Cytoscape.js · FastAPI · PostgreSQL · pgvector</p>
-        <p>The Pages demo uses the same workbench with browser-side lexical search and exported source and graph data. Browser imports support keyword search, source browsing and static Python, JavaScript, TypeScript and Java dependency graphs. Project preparation, vector-based retrieval and AI answers require the full application.</p>
+        <p>The Pages demo uses the same workbench with browser-side lexical search and exported source and graph data. Browser imports support keyword search, source browsing and static dependency graphs for supported languages. Project preparation, vector-based retrieval and AI answers require the full application.</p>
       </section>
       <section className="product-band"><div className="product-wrap product-research">
         <div><p className="product-label">Research and evaluation</p><h2>What graph expansion changed</h2></div>
