@@ -10,6 +10,37 @@ const types = new Set(['class_declaration', 'interface_declaration', 'enum_decla
 const methods = new Set(['method_declaration', 'constructor_declaration', 'compact_constructor_declaration'])
 const relationshipTypes = ['CONTAINS', 'IMPORTS'] as const
 
+function invalidTopLevel(nodes: Node[]) {
+  // The grammar also accepts snippets and does not enforce declaration order.
+  let stage = 0
+  let hasPackage = false
+  let module = false
+  for (const node of nodes) {
+    if (node.isExtra) continue
+    if (node.type === 'package_declaration' && stage === 0) {
+      stage = 1
+      hasPackage = true
+    }
+    else if (node.type === 'import_declaration' && stage <= 2) stage = 2
+    else if (node.type === 'module_declaration' && stage <= 2 && !hasPackage) {
+      stage = 3
+      module = true
+    } else if (!module && (types.has(node.type) || node.type === 'annotation_type_declaration')) stage = 3
+    else return node
+  }
+}
+
+function firstSyntaxLine(root: Node, lines: number, budget: AnalysisBudget) {
+  let node = root
+  while (!node.isError && !node.isMissing) {
+    if (++budget.visits > graphLimits.visits) throw Error('The project exceeds the browser syntax analysis limit.')
+    const child = node.children.find(candidate => candidate?.hasError || candidate?.isMissing)
+    if (!child) break
+    node = child
+  }
+  return Math.min(Math.max(1, lines), node.startPosition.row + 1)
+}
+
 function qualifiedName(declaration: Node): string | undefined {
   const parts: string[] = []
   let name = declaration.namedChildren.find(child => child?.type === 'identifier' || child?.type === 'scoped_identifier')
@@ -72,12 +103,14 @@ export function analyzeJavaFiles(parser: Parser, input: ImportedSnapshot, budget
     try {
       const root = tree.rootNode
       const topLevel = root.hasError ? [] : root.namedChildren.filter(node => node !== null)
+      const invalid = invalidTopLevel(topLevel)
       const packages = topLevel.filter(node => node.type === 'package_declaration')
-      const packageName = packages.length === 1 ? qualifiedName(packages[0]) : undefined
+      const packageName = !invalid && packages.length === 1 ? qualifiedName(packages[0]) : undefined
       const module = addNode(path, 'module', packageName ? packageName + '.' + path.split('/').at(-1) : path,
         lines ? 1 : null, lines || null)
-      if (root.hasError) {
-        report(module, 1, 'syntax', 'Syntax errors were found. This file remains readable.')
+      if (root.hasError || invalid) {
+        const line = invalid ? invalid.startPosition.row + 1 : firstSyntaxLine(root, lines, budget)
+        report(module, line, 'syntax', 'Syntax errors or unsupported top-level Java syntax. This file remains readable.')
         continue
       }
       if (packages.length && !packageName) {

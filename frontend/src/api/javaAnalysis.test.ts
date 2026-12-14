@@ -88,3 +88,40 @@ it('resolves only exact, unique top-level declarations in saved Java files', () 
 it('shares the syntax budget with preceding language analyzers', () => {
   expect(() => analyze({ 'Main.java': 'class Main {}' }, 150_000)).toThrow('syntax analysis limit')
 })
+
+it('retains annotated declarations without interpreting annotation use, inheritance or calls', () => {
+  const result = analyze({
+    'PackageInfo.java': '@Deprecated\rpackage lib;\rpublic class Target {}',
+    'Use.java': 'package app;\rimport lib.Target;\rimport lib.Marker;\r' +
+      '@Deprecated\rclass Use extends Target {\r  @Override\r  public String toString() { return super.toString(); }\r}',
+    'Marker.java': 'package lib; public @interface Marker {}',
+  })
+  const imports = result.edges.filter(edge => edge.relationship === 'IMPORTS')
+  expect(imports).toEqual([expect.objectContaining({ line: 2 })])
+  expect(result.nodes).toEqual(expect.arrayContaining([
+    expect.objectContaining({ qualified_name: 'lib.Target', start_line: 3 }),
+    expect.objectContaining({ qualified_name: 'app.Use', start_line: 4 }),
+    expect.objectContaining({ qualified_name: 'app.Use.toString', start_line: 6, end_line: 7 }),
+  ]))
+  expect(result.diagnostics).toEqual(expect.arrayContaining([
+    expect.objectContaining({ path: 'Marker.java', kind: 'unsupported', line: 1 }),
+    expect.objectContaining({ path: 'Use.java', kind: 'unsupported', line: 3 }),
+  ]))
+  expect(new Set(result.edges.map(edge => edge.relationship))).toEqual(new Set(['CONTAINS', 'IMPORTS']))
+})
+
+it('does not index Java snippets or declarations out of compilation-unit order', () => {
+  const result = analyze({
+    'Consumer.java': 'import lib.Late;\nclass Consumer {}',
+    'Late.java': 'class Late {}\npackage lib;',
+    'LateImport.java': 'class LateImport {}\nimport lib.Target;',
+    'Snippet.java': 'import lib.Target;\nSystem.out.println("hello");',
+    'Target.java': 'package lib; public class Target {}',
+    'Malformed.java': 'package lib;\nclass Malformed {\n  void bad(#) {}\n}',
+  })
+  expect(result.edges.filter(edge => edge.relationship === 'IMPORTS')).toEqual([])
+  for (const [path, line] of [['Late.java', 2], ['LateImport.java', 2], ['Snippet.java', 2], ['Malformed.java', 3]]) {
+    expect(result.diagnostics).toContainEqual(expect.objectContaining({ path, kind: 'syntax', line }))
+    expect(result.nodes.filter(node => node.path === path)).toEqual([expect.objectContaining({ kind: 'module' })])
+  }
+})
