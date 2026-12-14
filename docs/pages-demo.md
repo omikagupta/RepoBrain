@@ -74,7 +74,8 @@ browser-side workbench as Tomli. The import overview reports coverage,
 exclusions, and the pinned license notice.
 
 The beta accepts MIT, BSD-2-Clause, BSD-3-Clause, Apache-2.0, and 0BSD
-classification. It selects regular UTF-8 .py, .js, .jsx, .ts, .tsx and .java files in path order and
+classification. It selects regular UTF-8 .py, .js, .jsx, .ts, .tsx, .java, .c,
+.h, .cc, .cpp, .cxx, .hpp and .hh files in path order and
 allows up to 10,000 tree entries, 40 source fetch attempts, 128 KiB per file,
 2 MiB retained source, and 30 seconds per import. Symlinks, submodules,
 unsupported files, and oversized entries are skipped. A truncated tree,
@@ -93,7 +94,8 @@ Avoid redistributing imported source without checking the relevant notices.
 
 Imported projects support keyword search, source browsing, and static
 dependency graphs. The dedicated worker uses pinned web-tree-sitter 0.25.10
-with Python 0.25.0, JavaScript 0.25.0, TypeScript/TSX 0.23.2 and Java 0.23.5
+with Python 0.25.0, JavaScript 0.25.0, TypeScript/TSX 0.23.2, Java 0.23.5, C
+0.24.1 and C++ 0.23.4
 grammar WASM, with a 15-second deadline
 and caps on syntax visits, nodes, edges and displayed diagnostics. It infers
 no runtime calls or symbol-import edges. Relative imports use the selected
@@ -127,6 +129,24 @@ plain numbered source.
 
 Java-containing analysis has its own IndexedDB scope and version. Released
 Python-only and Python/JS/TS records continue to reopen.
+
+C and C++ extract source-level function declarations and definitions, named
+structs and classes, namespaces, and syntactically declared members. Namespace
+nodes use the module kind. The method kind describes declarations within a
+class or struct. A qualified out-of-line function retains its written name and
+uses the function kind. A .h file tries the C++ grammar first and uses C when
+the C++ parse has errors. This policy does not infer the actual compiler dialect.
+
+Quoted includes produce edges only for exact paths relative to the including
+file, inside the repository, whose targets were retained. Multiple same-suffix
+headers elsewhere produce an ambiguity diagnostic. A sole alternate location
+still stays unresolved. Angle-bracket, macro-based and conditional quoted
+includes have separate diagnostics. Build flags, include paths, macro expansion,
+conditional branch selection, linker dependencies and runtime calls are outside
+this analysis. Declaration nodes label syntax even when that code is inside a
+conditional branch. Malformed C and C++ files stay readable without declaration
+or include edges from that file. C/C++ snapshots use a new IndexedDB scope and
+analyzer version. Previously released Java, JS/TS and Python keys stay compatible.
 
 The local stack retains its account and project features, uploads, learning
 progress, semantic search and optional generation.

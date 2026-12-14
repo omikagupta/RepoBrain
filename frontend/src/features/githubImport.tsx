@@ -79,13 +79,13 @@ export function GitHubImportPage() {
   }
 
   return <div className="page-stack">
-    <Heading eyebrow="Browser workspace" title="Explore a GitHub repository">Import and analyse a small public Python, JavaScript, TypeScript or Java repository. Then read the files, find code, or see how modules connect.</Heading>
+    <Heading eyebrow="Browser workspace" title="Explore a GitHub repository">Import and analyse a small public Python, JavaScript, TypeScript, Java, C or C++ repository. Then read the files, find code, or see how modules connect.</Heading>
     <form className="panel pad stack" onSubmit={(event) => { event.preventDefault(); void run() }}>
       <label className="field">Public GitHub repository URL<input required type="url" maxLength={200} value={url} disabled={!!progress || removing}
         placeholder="https://github.com/owner/repository" onChange={(event) => setUrl(event.target.value)} /></label>
       <label className="field">Branch, tag or commit (optional)<input maxLength={200} value={revision} disabled={!!progress || removing}
         placeholder="Default branch" onChange={(event) => setRevision(event.target.value)} /></label>
-      <details><summary>Which repositories fit?</summary><p>Up to {importLimits.entries.toLocaleString()} tree entries and {importLimits.files} source files (.py, .js, .jsx, .ts, .tsx, .java), with 128 KiB per file and 2 MiB total. Requires a recognized permissive license.</p></details>
+      <details><summary>Which repositories fit?</summary><p>Up to {importLimits.entries.toLocaleString()} tree entries and {importLimits.files} source files across Python, JavaScript, TypeScript, Java, C and C++, with 128 KiB per file and 2 MiB total. Requires a recognized permissive license.</p></details>
       <div className="row"><button className="primary" disabled={!!progress || removing}>Import and analyse</button>
         {progress && <button type="button" disabled={progress === 'Cancelling import'} onClick={() => {
           operation.current?.abort()

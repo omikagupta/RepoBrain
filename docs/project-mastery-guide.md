@@ -85,18 +85,22 @@ generation can still time out or fail validation.
 2. analyzeBrowser in frontend/src/api/analyzeBrowser.ts starts the dedicated
    frontend/src/api/browser.worker.ts worker. It shares file, byte and syntax
    budgets across frontend/src/api/pythonAnalysis.ts,
-   frontend/src/api/scriptAnalysis.ts and frontend/src/api/javaAnalysis.ts.
+   frontend/src/api/scriptAnalysis.ts, frontend/src/api/javaAnalysis.ts and
+   frontend/src/api/cAnalysis.ts.
    Each loads its pinned grammar lazily.
    The JS/TS adapter extracts definitions and matches relative ES specifiers
    against an index of retained paths. It reports ambiguous, external,
    unsupported, unresolved and syntax diagnostics. analyzeJavaFiles indexes
    supported types by their declared packages and matches explicit imports to
-   unique, retained top-level declarations. Source contents are never executed.
+   unique, retained top-level declarations. analyzeCFiles in
+   frontend/src/api/cAnalysis.ts extracts lexical declarations with C or C++
+   WASM and publishes links only for exact retained source-relative quoted
+   includes. Namespace nodes use the module kind. Source contents are never executed.
 3. saveBrowserSnapshot in frontend/src/api/browserStorage.ts writes a completed
    record to IndexedDB database repobrain-browser, version 1, object store
    snapshots. browserKey in frontend/src/api/browserAnalysis.ts keys it by
    repository, commit, selected scope and analyzer version. browserProfile
-   preserves released Python and JS/TS keys and versions Java graphs separately. A failed or
+   preserves released Python, JS/TS and Java keys and versions C/C++ graphs separately. A failed or
    cancelled transaction leaves existing records intact.
 4. pages.manifest, pages.nodes, pages.neighborhood, pages.search and pages.source
    in frontend/src/api/pages.ts reopen the validated data and feed the existing

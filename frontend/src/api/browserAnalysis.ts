@@ -4,8 +4,15 @@ import type { ImportedSnapshot } from './githubImport'
 const pythonProfile = { analyzer: 'python-tree-sitter-v2', scope: 'bounded-python-v1' } as const
 const combinedProfile = { analyzer: 'python-js-ts-tree-sitter-v2', scope: 'bounded-python-js-ts-v1' } as const
 const javaProfile = { analyzer: 'python-js-ts-java-tree-sitter-v2', scope: 'bounded-python-js-ts-java-v1' } as const
-type BrowserProfile = typeof pythonProfile | typeof combinedProfile | typeof javaProfile
+const cProfile = { analyzer: 'browser-multilang-tree-sitter-v1', scope: 'bounded-python-js-ts-java-c-cpp-v1' } as const
+type BrowserProfile = typeof pythonProfile | typeof combinedProfile | typeof javaProfile | typeof cProfile
 export type AnalysisBudget = { visits: number }
+
+export function cDialect(path: string) {
+  if (path.endsWith('.c')) return 'c'
+  if (path.endsWith('.h')) return 'header'
+  if (/\.(?:cc|cpp|cxx|hpp|hh)$/.test(path)) return 'cpp'
+}
 
 export function sourceLanguage(path: string) {
   if (path.endsWith('.py')) return 'python'
@@ -13,10 +20,11 @@ export function sourceLanguage(path: string) {
   if (path.endsWith('.tsx')) return 'tsx'
   if (path.endsWith('.ts')) return 'typescript'
   if (path.endsWith('.java')) return 'java'
-  return undefined
+  return cDialect(path)
 }
 
 export function browserProfile(files: ImportedSnapshot['files']): BrowserProfile {
+  if (Object.keys(files).some(cDialect)) return cProfile
   const languages = Object.keys(files).map(sourceLanguage)
   if (languages.includes('java')) return javaProfile
   return languages.every(language => language === 'python') ? pythonProfile : combinedProfile

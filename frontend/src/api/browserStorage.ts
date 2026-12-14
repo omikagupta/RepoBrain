@@ -1,4 +1,4 @@
-import { browserKey, browserProfile, graphLimits, sourceLanguage, type BrowserSnapshot } from './browserAnalysis'
+import { browserKey, browserProfile, cDialect, graphLimits, sourceLanguage, type BrowserSnapshot } from './browserAnalysis'
 import { importLimits } from './githubImport'
 import { sourceLines, uuidPattern, validRepository } from './validation'
 
@@ -82,7 +82,7 @@ function usable(value: BrowserSnapshot): boolean {
           node.start_line! < 1 || node.end_line! < node.start_line! || node.end_line! > lines
           : node.start_line !== null || node.end_line !== null)) return false
       byId.set(node.id, node)
-      if (node.kind === 'module') modules.add(node.path)
+      if (node.kind === 'module' && (!cDialect(node.path) || node.qualified_name === node.path)) modules.add(node.path)
     }
     return modules.size === sizes.length &&
       analysis.summary.snapshot_id === snapshot.snapshot_id && analysis.summary.repository === snapshot.repository &&
@@ -99,8 +99,11 @@ function usable(value: BrowserSnapshot): boolean {
           !Number.isSafeInteger(edge.line) || edge.line! < 1 || edge.line! > lineCounts.get(source.path)! ||
           (edge.column !== null && (!Number.isSafeInteger(edge.column) || edge.column < 0))) return false
         edgeIds.add(edge.id)
-        return edge.relationship === 'IMPORTS' ? source.kind === 'module' && target.kind === 'module' :
-          edge.relationship === 'CONTAINS' && source.path === target.path && target.kind !== 'module' && edge.line === target.start_line
+        if (edge.relationship === 'IMPORTS') return source.kind === 'module' && target.kind === 'module' &&
+          (!cDialect(source.path) || source.qualified_name === source.path) &&
+          (!cDialect(target.path) || target.qualified_name === target.path)
+        return edge.relationship === 'CONTAINS' && source.path === target.path && edge.line === target.start_line &&
+          (target.kind !== 'module' || (cDialect(target.path) !== undefined && target.qualified_name !== target.path))
       }) &&
       analysis.diagnostics.every(item => Number.isSafeInteger(item.line) && item.line > 0 &&
         item.line <= Math.max(1, lineCounts.get(item.path) ?? 0) && lineCounts.has(item.path) &&

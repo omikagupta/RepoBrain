@@ -1,10 +1,11 @@
-import { sourceLanguage, type BrowserAnalysis } from './browserAnalysis'
+import { cDialect, sourceLanguage, type BrowserAnalysis } from './browserAnalysis'
 import { importLimits, type ImportedSnapshot } from './githubImport'
 
 async function analyze(input: ImportedSnapshot): Promise<BrowserAnalysis> {
   const python: ImportedSnapshot['files'] = Object.create(null)
   const scripts: ImportedSnapshot['files'] = Object.create(null)
   const java: ImportedSnapshot['files'] = Object.create(null)
+  const cFamily: ImportedSnapshot['files'] = Object.create(null)
   const entries = Object.entries(input.files)
   if (entries.length > importLimits.files) throw Error('Too many files for browser analysis.')
   let bytes = 0
@@ -15,7 +16,7 @@ async function analyze(input: ImportedSnapshot): Promise<BrowserAnalysis> {
     const size = encoder.encode(file.text).length
     bytes += size
     if (size > importLimits.fileBytes || bytes > importLimits.totalBytes) throw Error('Source exceeds the browser analysis byte limit.')
-    const selected = language === 'python' ? python : language === 'java' ? java : scripts
+    const selected = language === 'python' ? python : language === 'java' ? java : cDialect(path) ? cFamily : scripts
     selected[path] = file
   }
   const budget = { visits: 0 }
@@ -26,8 +27,11 @@ async function analyze(input: ImportedSnapshot): Promise<BrowserAnalysis> {
   const combined = Object.keys(scripts).length
     ? await (await import('./scriptAnalysis')).analyzeScript({ ...input, files: scripts }, budget, prior)
     : prior
-  if (!Object.keys(java).length) return combined
-  return (await import('./javaAnalysis')).analyzeJava({ ...input, files: java }, budget, combined)
+  const throughJava = Object.keys(java).length
+    ? await (await import('./javaAnalysis')).analyzeJava({ ...input, files: java }, budget, combined)
+    : combined
+  if (!Object.keys(cFamily).length) return throughJava
+  return (await import('./cAnalysis')).analyzeC({ ...input, files: cFamily }, budget, throughJava)
 }
 
 self.onmessage = async (event: MessageEvent<ImportedSnapshot>) => {

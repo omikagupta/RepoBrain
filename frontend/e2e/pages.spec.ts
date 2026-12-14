@@ -421,6 +421,9 @@ test.describe('browser JavaScript and TypeScript analysis', () => {
     'python.py': 'def keep_python():\n    return True\n',
     'java/Main.java': 'package app;\r\nimport lib.Helper;\r\nimport static lib.Helper.VALUE;\r\nclass Main {\r\n  Main() {}\r\n}\r\n',
     'java/unusual/Helper.java': 'package lib;\npublic record Helper(int value) {}\n',
+    'native/main.c': '/* entry */\r\n#include "local.h"\r\nint run(void) { return counter(); }\r\n',
+    'native/local.h': 'int counter(void);\n',
+    'native/scope.cpp': 'namespace sample { class Box { public: void open() {} }; }\n',
   }
   const tree = Object.entries(files).map(([path, body]) => ({
     path, type: 'blob', mode: '100644', size: Buffer.byteLength(body),
@@ -547,5 +550,48 @@ test.describe('browser JavaScript and TypeScript analysis', () => {
     await expect(page.getByRole('button', { name: 'Import and analyse' })).toBeEnabled()
     await page.reload()
     await expect(page.getByRole('link', { name: /example\/mixed-project/ })).toHaveCount(0)
+  })
+
+  test('explores a quoted C include and C++ namespace after refresh, then deletes the saved import', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.getByRole('button', { name: 'Import and analyse' }).click()
+    await page.getByRole('link', { name: 'See connections' }).click()
+    await page.getByLabel('Node kind').selectOption('module')
+    await page.getByLabel('Exact file path').fill('native/main.c')
+    await page.getByRole('button', { name: 'Apply filters' }).click()
+    await page.getByRole('button', { name: 'native/main.c native/main.c', exact: true }).click()
+    const outgoing = page.getByRole('heading', { name: 'Outgoing relationships' }).locator('..')
+    const include = outgoing.getByRole('listitem').filter({ has: page.getByRole('button', { name: 'native/local.h', exact: true }) })
+    await include.getByRole('link', { name: 'native/main.c:2' }).click()
+    const evidence = page.getByRole('region', { name: 'Evidence inspector' })
+    const permalink = 'https://github.com/example/mixed-project/blob/' + sha + '/native/main.c#L2-L3'
+    await expect(evidence).toContainText('#include "local.h"')
+    await expect(evidence.getByRole('link', { name: 'GitHub' })).toHaveAttribute('href', permalink)
+    await page.reload()
+    await expect(evidence.getByRole('link', { name: 'GitHub' })).toHaveAttribute('href', permalink)
+    await page.getByRole('link', { name: 'Dependency graph', exact: true }).click()
+    await page.getByLabel('Exact file path').fill('native/scope.cpp')
+    await page.getByRole('button', { name: 'Apply filters' }).click()
+    await page.getByRole('button', { name: 'sample native/scope.cpp', exact: true }).click()
+    await expect(outgoing.getByRole('button', { name: 'sample::Box', exact: true })).toBeVisible()
+    await page.getByRole('link', { name: 'Back to landing page' }).click()
+    await page.getByRole('link', { name: 'Explore a GitHub repository' }).click()
+    page.once('dialog', dialog => dialog.accept())
+    await page.getByRole('button', { name: 'Delete example/mixed-project' }).click()
+    await expect(page.getByText('No saved imports yet.')).toBeVisible()
+    await page.reload()
+    await expect(page.getByText('No saved imports yet.')).toBeVisible()
+  })
+
+  test('cancels C/C++ analysis before the mixed snapshot is published', async ({ page }) => {
+    let requested: () => void = () => {}
+    const loading = new Promise<void>(resolve => { requested = resolve })
+    await page.route('**/tree-sitter-cpp-*.wasm', () => { requested() })
+    await page.getByRole('button', { name: 'Import and analyse' }).click()
+    await loading
+    await page.getByRole('button', { name: 'Cancel import' }).click()
+    await expect(page.getByRole('button', { name: 'Import and analyse' })).toBeEnabled()
+    await page.reload()
+    await expect(page.getByText('No saved imports yet.')).toBeVisible()
   })
 })
