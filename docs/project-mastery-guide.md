@@ -118,12 +118,14 @@ generation can still time out or fail validation.
    frontend/src/features/browserOverview.tsx only for browser imports.
    browserGuide in frontend/src/features/browserGuide.ts uses filename and
    graph signals from the completed IndexedDB record. It counts distinct
-   cross-file import/include neighbors, prefers non-test/example files, and
+   cross-file import/include neighbors, prefers source over common test,
+   example and build-tool files, and
    breaks equal ranks by path. These suggestions are reading clues. This
    code does not establish an entry point, execution order or runtime calls.
 7. **Start reading** opens Source Explorer at a saved declaration line
    when available. **See connections** opens Graph Studio on the suggested
-   file if the graph has a match. **Find code** opens the
+   file and its available direction. For sparse graphs it still filters to
+   the starting file and explains how to browse other files. **Find code** opens the
    existing keyword search. The guide is recomputed on refresh from the same
    pinned snapshot and has no separate progress data or browser storage key.
 

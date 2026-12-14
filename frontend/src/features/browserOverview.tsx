@@ -23,8 +23,11 @@ export function BrowserOverview({ snapshot }: { snapshot: BrowserSnapshot }) {
   const { suggestions, languages, diagnostics, shownDiagnostics, diagnosticTotal, syntaxFiles } = browserGuide(snapshot)
   const first = suggestions[0]
   const firstSource = first ? sourceCitation(id, first) : base + '/source'
-  const graphLink = first?.connection ? base + '/graph?' + new URLSearchParams({
-    file: first.path, node: first.connection,
+  const graphNode = first?.connection ?? first?.fileNode
+  const direction = first?.incoming && first.outgoing ? 'both' : first?.incoming ? 'incoming' : 'outgoing'
+  const graphLink = first ? base + '/graph?' + new URLSearchParams({
+    file: first.path, ...(graphNode ? { node: graphNode } : {}),
+    ...(first.connection ? { direction } : {}),
   }) : base + '/graph'
   const files = Object.keys(snapshot.files).length
   const licenseLink = 'https://github.com/' + identity.repository + '/blob/' + identity.commit_sha + '/' +
@@ -63,8 +66,12 @@ export function BrowserOverview({ snapshot }: { snapshot: BrowserSnapshot }) {
           <Link className="button primary" to={firstSource}>Start reading</Link>
         </li>
         <li><strong>Follow a connection</strong>
-          <p>{first?.connection ? 'Open the starting file’s graph neighborhood, then follow a retained import or include back to its source line.' :
-            'Browse the saved graph for file and declaration nodes. The starting file has no matched cross-file connection.'}</p>
+          <p>{first?.connection ? <>
+            {direction === 'incoming' ? 'Follow imports or includes from other saved files into ' :
+              direction === 'outgoing' ? 'Follow imports or includes from ' : 'Follow imports or includes into and out of '}
+            <code>{first.path}</code>. Open a relationship’s source line to see the statement.
+          </> : first ? <>The snapshot has no matched cross-file links for <code>{first.path}</code>. Open its graph to inspect saved nodes or clear the filter to browse other files.</> :
+            'Choose a saved file in the graph to explore any available declarations and connections.'}</p>
           <Link className="button quiet" to={graphLink}>See connections</Link>
         </li>
         <li><strong>Find another reference</strong>

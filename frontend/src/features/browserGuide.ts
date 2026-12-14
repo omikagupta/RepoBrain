@@ -13,13 +13,17 @@ function readingRole(path: string) {
     /(?:^|[._-])(?:tests?|specs?|examples?|samples?)(?:$|[._-])/.test(name) || /(?:Test|Tests|Spec)\.[^.]+$/.test(path)) {
     return { priority: 0, reason: 'Its path suggests a test, example or supporting fixture.' }
   }
+  if (/^(conanfile|setup|conftest)\.py$/.test(filename) ||
+    parts.slice(0, -1).some(part => /^(build|cmake|meson|scripts)$/.test(part))) {
+    return { priority: 0, reason: 'Its path suggests build or project tooling.' }
+  }
   if (/(?:\.d\.ts|\.(?:h|hh|hpp))$/.test(filename)) {
     return { priority: 1, reason: 'The file extension suggests a place to find declarations.' }
   }
   if (/^(main|index|app|__init__|__main__|mod)$/.test(name)) {
     return { priority: 3, reason: 'Its filename follows a common project or package convention.' }
   }
-  return { priority: 2, reason: 'This retained implementation file is a starting point for reading the source.' }
+  return { priority: 2, reason: 'This saved source file offers a place to begin reading.' }
 }
 
 export function browserGuide(snapshot: Pick<BrowserSnapshot, 'files' | 'analysis'>) {
@@ -31,14 +35,16 @@ export function browserGuide(snapshot: Pick<BrowserSnapshot, 'files' | 'analysis
       languageCounts.set(label, (languageCounts.get(label) ?? 0) + 1)
     }
     return { path, ...readingRole(path), hasSource: !!snapshot.files[path].text.trim(), outgoing: new Set<string>(), incoming: new Set<string>(),
-      declaration: undefined as number | undefined,
+      declaration: undefined as number | undefined, fileNode: undefined as string | undefined,
       outgoingNode: undefined as string | undefined, incomingNode: undefined as string | undefined }
   })
   const byPath = new Map(files.map(file => [file.path, file]))
   const byId = new Map(snapshot.analysis.nodes.map(node => [node.id, node]))
   for (const node of snapshot.analysis.nodes) {
     const file = byPath.get(node.path)
-    if (file && node.kind !== 'module' && node.start_line != null) {
+    if (!file) continue
+    if (node.kind === 'module') file.fileNode ??= node.id
+    if (node.kind !== 'module' && node.start_line != null) {
       file.declaration = Math.min(file.declaration ?? node.start_line, node.start_line)
     }
   }
@@ -64,9 +70,10 @@ export function browserGuide(snapshot: Pick<BrowserSnapshot, 'files' | 'analysis
       b.outgoing.size - a.outgoing.size || b.incoming.size - a.incoming.size ||
       b.priority - a.priority || Number(b.declaration !== undefined) - Number(a.declaration !== undefined))
     .slice(0, 3)
-    .map(({ path, reason, outgoing, incoming, declaration, outgoingNode, incomingNode }) => ({
+    .map(({ path, reason, outgoing, incoming, declaration, fileNode, outgoingNode, incomingNode }) => ({
       path, reason, outgoing: outgoing.size, incoming: incoming.size, line: declaration ?? 1,
       connection: outgoingNode ?? incomingNode ?? null,
+      fileNode,
     }))
   const diagnostics = snapshot.analysis.diagnostics
   const kinds = new Map<DiagnosticKind, number>()

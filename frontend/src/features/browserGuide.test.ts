@@ -45,6 +45,11 @@ it('does not let TypeScript declaration tests or blank conventional files lead t
   expect(browserGuide(data).suggestions.map(item => item.path)).toEqual(['src/index.js', 'src/index.test-d.ts'])
 })
 
+it('keeps mixed-language build tooling behind implementation source and headers', () => {
+  const paths = ['conanfile.py', 'meson/version.py', 'scripts/main.ts', 'include/widget.hpp']
+  expect(browserGuide(fixture(paths)).suggestions[0].path).toBe('include/widget.hpp')
+})
+
 it('uses stable path order for equivalent files and omits graph links without a match', () => {
   const first = browserGuide(fixture(['b/index.js', 'a/index.js']))
   const second = browserGuide(fixture(['a/index.js', 'b/index.js']))

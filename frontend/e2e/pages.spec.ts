@@ -200,6 +200,33 @@ test.describe('browser GitHub import', () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
   })
 
+  for (const direction of ['incoming', 'outgoing'] as const) {
+    test('opens the recommended file with an ' + direction + '-only connection', async ({ page }) => {
+      const subset = {
+        'pkg/__init__.py': '',
+        'pkg/main.py': direction === 'outgoing' ? 'from . import tools\n' : 'def boot(): pass\n',
+        'pkg/tools.py': 'def helper(): pass\n',
+        'test_ref.py': 'import pkg.main\n',
+      }
+      if (direction === 'outgoing') subset['test_ref.py'] = ''
+      await page.route(base + '/git/trees/' + treeSha + '?recursive=1', route =>
+        route.fulfill({ json: { truncated: false, tree: [license, ...Object.entries(subset).map(([path, body]) => entry(path, body))] } }))
+      for (const [path, body] of Object.entries(subset)) {
+        await page.route(raw + '/' + path, route => route.fulfill({ body }))
+      }
+      await page.getByLabel('Public GitHub repository URL').fill('https://github.com/example/python-project')
+      await page.getByRole('button', { name: 'Import and analyse' }).click()
+      const guide = page.getByRole('region', { name: 'Understand this repository' })
+      await expect(guide.getByRole('link', { name: 'Start reading' })).toHaveAttribute('href', /path=pkg%2Fmain.py/)
+      await guide.getByRole('link', { name: 'See connections' }).click()
+      await expect(page.getByLabel('Direction')).toHaveValue(direction)
+      const inspector = page.getByRole('region', { name: 'Selected node inspector' })
+      await expect(inspector.getByRole('heading', { name: 'pkg.main', exact: true })).toBeVisible()
+      const side = inspector.getByRole('heading', { name: direction === 'incoming' ? 'Incoming relationships' : 'Outgoing relationships' }).locator('..')
+      await expect(side.getByRole('link', { name: direction === 'incoming' ? 'test_ref.py:1' : 'pkg/main.py:1' })).toBeVisible()
+    })
+  }
+
   test('explores worker analysis, diagnostics and stored snapshots on mobile', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.getByLabel('Public GitHub repository URL').fill('https://github.com/example/python-project')
