@@ -104,7 +104,7 @@ export async function analyzeScript(input: ImportedSnapshot, budget: AnalysisBud
   try {
     for (const [path, file] of files) {
       const dialect = sourceLanguage(path)
-      if (!dialect || dialect === 'python') continue
+      if (!dialect || dialect === 'python' || dialect === 'java') continue
       let language = languages.get(dialect)
       if (!language) {
         language = await Language.load(grammars[dialect])

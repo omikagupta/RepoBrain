@@ -419,6 +419,8 @@ test.describe('browser JavaScript and TypeScript analysis', () => {
     'other.ts': 'export interface Other {}\n',
     'ui/Panel.jsx': 'export function Panel() {\n  return <button>Run</button>;\n}\n',
     'python.py': 'def keep_python():\n    return True\n',
+    'java/Main.java': 'package app;\r\nimport lib.Helper;\r\nimport static lib.Helper.VALUE;\r\nclass Main {\r\n  Main() {}\r\n}\r\n',
+    'java/unusual/Helper.java': 'package lib;\npublic record Helper(int value) {}\n',
   }
   const tree = Object.entries(files).map(([path, body]) => ({
     path, type: 'blob', mode: '100644', size: Buffer.byteLength(body),
@@ -510,5 +512,40 @@ test.describe('browser JavaScript and TypeScript analysis', () => {
     await expect(page.getByRole('button', { name: 'Import and analyse' })).toBeEnabled()
     await page.reload()
     await expect(page.getByText('No saved imports yet.')).toBeVisible()
+  })
+
+  test('opens Java import evidence and restores a mixed snapshot at mobile width', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.getByRole('button', { name: 'Import and analyse' }).click()
+    await page.getByRole('link', { name: 'See connections' }).click()
+    await page.getByLabel('Node kind').selectOption('module')
+    await page.getByLabel('Exact file path').fill('java/Main.java')
+    await page.getByRole('button', { name: 'Apply filters' }).click()
+    await page.getByRole('button', { name: 'app.Main.java java/Main.java', exact: true }).click()
+    const outgoing = page.getByRole('heading', { name: 'Outgoing relationships' }).locator('..')
+    const importEdge = outgoing.getByRole('listitem').filter({ has: page.getByRole('button', { name: 'lib.Helper.java', exact: true }) })
+    await importEdge.getByRole('link', { name: 'java/Main.java:2' }).click()
+    const evidence = page.getByRole('region', { name: 'Evidence inspector' })
+    await expect(evidence).toContainText('import lib.Helper;')
+    const link = 'https://github.com/example/mixed-project/blob/' + sha + '/java/Main.java#L2-L6'
+    await expect(evidence.getByRole('link', { name: 'GitHub' })).toHaveAttribute('href', link)
+    await page.reload()
+    await expect(evidence.getByRole('link', { name: 'GitHub' })).toHaveAttribute('href', link)
+    await page.getByRole('link', { name: 'Code search', exact: true }).click()
+    await page.getByLabel('Search query').fill('VALUE')
+    await page.getByRole('button', { name: 'Search', exact: true }).click()
+    await expect(page.getByRole('region', { name: 'Search results' })).toContainText('java/Main.java')
+  })
+
+  test('cancels Java parsing before publishing any part of a mixed snapshot', async ({ page }) => {
+    let requested: () => void = () => {}
+    const loading = new Promise<void>(resolve => { requested = resolve })
+    await page.route('**/tree-sitter-java-*.wasm', () => { requested() })
+    await page.getByRole('button', { name: 'Import and analyse' }).click()
+    await loading
+    await page.getByRole('button', { name: 'Cancel import' }).click()
+    await expect(page.getByRole('button', { name: 'Import and analyse' })).toBeEnabled()
+    await page.reload()
+    await expect(page.getByRole('link', { name: /example\/mixed-project/ })).toHaveCount(0)
   })
 })

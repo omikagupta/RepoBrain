@@ -110,7 +110,7 @@ function Shell({ snapshot, id, children }: { snapshot?: Snapshot; id?: string; c
           }}>{theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}</button></div>
       </header>
       <main id="workspace-main" className="main" tabIndex={-1}>
-        {publicDemo && <p className="notice">Public interactive demo · Import a small public Python, JavaScript or TypeScript repository to search, read source and trace static connections. AI and synced workspace features require the full application. <a href={import.meta.env.BASE_URL + 'TOMLI-LICENSE.txt'}>Tomli license</a></p>}
+        {publicDemo && <p className="notice">Public interactive demo · Import a small public Python, JavaScript, TypeScript or Java repository to search, read source and trace static connections. AI and synced workspace features require the full application. <a href={import.meta.env.BASE_URL + 'TOMLI-LICENSE.txt'}>Tomli license</a></p>}
         {children}
       </main>
     </div>

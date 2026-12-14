@@ -4,6 +4,7 @@ import { importLimits, type ImportedSnapshot } from './githubImport'
 async function analyze(input: ImportedSnapshot): Promise<BrowserAnalysis> {
   const python: ImportedSnapshot['files'] = Object.create(null)
   const scripts: ImportedSnapshot['files'] = Object.create(null)
+  const java: ImportedSnapshot['files'] = Object.create(null)
   const entries = Object.entries(input.files)
   if (entries.length > importLimits.files) throw Error('Too many files for browser analysis.')
   let bytes = 0
@@ -14,7 +15,7 @@ async function analyze(input: ImportedSnapshot): Promise<BrowserAnalysis> {
     const size = encoder.encode(file.text).length
     bytes += size
     if (size > importLimits.fileBytes || bytes > importLimits.totalBytes) throw Error('Source exceeds the browser analysis byte limit.')
-    const selected = language === 'python' ? python : scripts
+    const selected = language === 'python' ? python : language === 'java' ? java : scripts
     selected[path] = file
   }
   const budget = { visits: 0 }
@@ -22,8 +23,11 @@ async function analyze(input: ImportedSnapshot): Promise<BrowserAnalysis> {
     ? await (await import('./pythonAnalysis')).analyzePython({ ...input, files: python }, budget)
     : { nodes: [], edges: [], diagnostics: [], summary: { ...input.snapshot, analyzed_files: 0,
       node_count: 0, edge_count: 0, diagnostic_count: 0, supported_relationships: [] } }
-  if (!Object.keys(scripts).length) return prior
-  return (await import('./scriptAnalysis')).analyzeScript({ ...input, files: scripts }, budget, prior)
+  const combined = Object.keys(scripts).length
+    ? await (await import('./scriptAnalysis')).analyzeScript({ ...input, files: scripts }, budget, prior)
+    : prior
+  if (!Object.keys(java).length) return combined
+  return (await import('./javaAnalysis')).analyzeJava({ ...input, files: java }, budget, combined)
 }
 
 self.onmessage = async (event: MessageEvent<ImportedSnapshot>) => {

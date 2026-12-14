@@ -11,7 +11,7 @@ what I think the code does?
 
 The public demo runs in your browser without a RepoBrain backend or account.
 Open Tomli to try keyword search, dependency exploration, and source browsing,
-or import a bounded selection of Python, JavaScript or TypeScript files from a supported public GitHub
+or import a bounded selection of Python, JavaScript, TypeScript or Java files from a supported public GitHub
 repository for keyword search, source browsing, and static dependency
 exploration. Up to five completed imports can be reopened in the same browser. The full local workspace adds persistent projects, private ZIP
 import, static analysis, guided learning, bookmarks, and optional AI
