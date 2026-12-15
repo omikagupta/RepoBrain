@@ -293,6 +293,32 @@ browser suite checks the Git blob identities and SHA-256 of both files.
 Learn displays a documentation-unavailable notice if either bundled file
 cannot be loaded or verified. The sample source and Analyse remain usable.
 
+### Browse folders and trace a saved connection
+
+In public Learn mode, `LearnStructure` in
+`frontend/src/features/learnStructureView.tsx` reads `folder` or `file`
+from the snapshot URL. `folderView` in `learnStructure.ts` shows one level
+at a time, counts only retained descendants and puts the existing reading
+recommendations first among sibling files. The first eight folders and eight
+files are visible, with remaining siblings in native disclosure controls.
+A folder responsibility appears only for an exact observed path explicitly
+described in the saved README structure section.
+
+On file selection, `pages.learnGraph` in `frontend/src/api/pages.ts` exposes
+the existing graph arrays from the same IndexedDB record or bundled Tomli
+snapshot. `fileRelationships` shows up to six cross-file `IMPORTS` matches
+and six `CONTAINS` definitions. Incoming matches cite the importing file
+and its statement line. Definition links use the saved declaration line.
+Source Explorer preserves a return link to the selected Learn file, and
+Analyse graph links use the same snapshot and selected graph node. The
+explorer uses no extra analyzer or persisted graph.
+
+**Exercise** — Open Learn on Tomli, choose `src/tomli/_parser.py`, and
+follow an import to the exact line. Compare the importing file shown in
+Learn with the direction of the edge in Analyse. Then select a file with
+no cross-file match and explain why the empty state says nothing about
+runtime behavior or missing source.
+
 **Exercise** — Add a README under an unsupported nested path to a browser
 test fixture. Confirm the importer never requests it. Change the retained
 README bytes while leaving its tree identity intact and confirm the import

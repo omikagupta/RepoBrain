@@ -5,6 +5,11 @@ const languages = {
   java: 'Java', c: 'C', cpp: 'C++', header: 'C/C++ headers',
 }
 
+export function sourceLanguageLabel(path: string) {
+  const language = sourceLanguage(path)
+  return language ? languages[language] : undefined
+}
+
 function readingRole(path: string) {
   const parts = path.toLowerCase().split('/')
   const filename = parts.at(-1)!
@@ -29,11 +34,8 @@ function readingRole(path: string) {
 export function browserGuide(snapshot: Pick<BrowserSnapshot, 'files' | 'analysis'>) {
   const languageCounts = new Map<string, number>()
   const files = Object.keys(snapshot.files).sort().map(path => {
-    const language = sourceLanguage(path)
-    if (language) {
-      const label = languages[language]
-      languageCounts.set(label, (languageCounts.get(label) ?? 0) + 1)
-    }
+    const label = sourceLanguageLabel(path)
+    if (label) languageCounts.set(label, (languageCounts.get(label) ?? 0) + 1)
     return { path, ...readingRole(path), hasSource: !!snapshot.files[path].text.trim(), outgoing: new Set<string>(), incoming: new Set<string>(),
       declaration: undefined as number | undefined, fileNode: undefined as string | undefined,
       outgoingNode: undefined as string | undefined, incomingNode: undefined as string | undefined }

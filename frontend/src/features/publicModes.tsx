@@ -9,6 +9,8 @@ import { Busy, Empty, ErrorNotice, Heading } from '../ui'
 import { browserGuide } from './browserGuide'
 import { sourceCitation } from './learningPath'
 import { useSample } from './sampleWorkspace'
+import { learnFileUrl } from './learnStructure'
+import { LearnStructure } from './learnStructureView'
 
 export function PublicModeNavigation({ id }: { id: string }) {
   const { pathname, search } = useLocation()
@@ -93,23 +95,13 @@ function ReadingPlan({ snapshot, files, coverage, reading, documentation, sample
         : 'No supported framework or build-tool declarations were identified in the saved manifests.'}</p>}
       <p>Manifest declarations show what the project lists. Runtime use requires separate evidence.</p>
     </section>
-    <section className="panel pad stack">
-      <h2>Repository structure</h2>
-      <p>Top-level folders observed in saved source.</p>
-      {evidence.folders.length ? <ul className="browser-guide-steps">{evidence.folders.map(folder => <li key={folder.name}>
-        <strong>{folder.name}/</strong> · <Link to={learnSource(id, folder.path)}><code>{folder.path}</code></Link>
-        {folder.description ? <p>README description: {folder.description.text} · <DocumentLink snapshot={snapshot} path={folder.description.path} line={folder.description.line} /></p>
-          : <p>No matching folder description in the saved README.</p>}
-      </li>)}</ul> : <p>The retained source files are at the repository root.</p>}
-      <details><summary>Browse saved files</summary><ul className="browser-guide-files">
-        {files.map(path => <li key={path}><Link to={learnSource(id, path)}><code>{path}</code></Link></li>)}
-      </ul></details>
-    </section>
+    <LearnStructure id={id} files={files} recommended={reading.map(file => file.path)}
+      descriptions={evidence.descriptions} documentLink={item => <DocumentLink snapshot={snapshot} path={item.path} line={item.line} />} />
     <section className="panel pad stack">
       <h2>Suggested reading order</h2>
       {reading.length ? <ol className="browser-guide-steps">
         {reading.map(file => <li key={file.path}><Link to={learnSource(id, file.path, file.line)}><code>{file.path}:{file.line}</code></Link>
-          <p>{file.reason}</p></li>)}
+          <p>{file.reason}</p><Link to={learnFileUrl(id, file.path)}>Explore connections for <code>{file.path}</code></Link></li>)}
       </ol> : <p>The saved files contain no suggested starting excerpt. Use the file list to open any saved source.</p>}
       <p>Pick a name or import in an excerpt, then use Analyse to look for related evidence.</p>
       <Link className="button quiet self-start" to={'/snapshots/' + id + '/analyse'}>Open Analyse mode <ArrowRight size={15} /></Link>

@@ -74,7 +74,6 @@ export function documentationEvidence(documents: ProjectDocuments | undefined, s
   const entries = orderedDocuments(documents)
   const readme = entries.find(([path]) => documentPriority(path) === 0)
   let purpose: { path: string; line: number; text: string } | undefined
-  const folders = [...new Set(sourcePaths.filter(path => path.includes('/')).map(path => path.split('/')[0]))].sort()
   const descriptions = new Map<string, { path: string; line: number; text: string }>()
   if (readme) {
     const [path, file] = readme
@@ -92,8 +91,9 @@ export function documentationEvidence(documents: ProjectDocuments | undefined, s
         /(?:^| )(?:is|are|provides?|helps?|implements?|allows?|enables?|builds?|parses?|parsers?|libraries|library|toolkits?|frameworks?)(?:\b)/i.test(text)) {
         purpose = { path, line, text }
       }
-      const folder = structure && /^[-*]\s+\x60([a-z\d_.-]+)\/?\x60\s+[-:–—]\s+(.+)$/i.exec(value)
-      if (folder && folders.includes(folder[1]) && !descriptions.has(folder[1]) && safeExcerpt(folder[2]))
+      const folder = structure && /^[-*]\s+\x60([a-z\d_.-]+(?:\/[a-z\d_.-]+)*)\/?\x60\s+[-:–—]\s+(.+)$/i.exec(value)
+      if (folder && sourcePaths.some(file => file.startsWith(folder[1] + '/')) &&
+        !descriptions.has(folder[1]) && safeExcerpt(folder[2]))
         descriptions.set(folder[1], { path, line, text: folder[2] })
     }
   }
@@ -132,7 +132,5 @@ export function documentationEvidence(documents: ProjectDocuments | undefined, s
       }
     }
   }
-  return { readme: readme?.[0], purpose, technologies, folders: folders.map(name => ({
-    name, path: sourcePaths.find(path => path.startsWith(name + '/'))!, description: descriptions.get(name),
-  })) }
+  return { readme: readme?.[0], purpose, technologies, descriptions }
 }

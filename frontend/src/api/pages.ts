@@ -68,6 +68,10 @@ export const pages = {
     return [tomli, ...imported.map(item => item.snapshot)]
   },
   async files(id: string, signal?: AbortSignal) { return Object.keys((await load(id, signal)).files).sort() },
+  async learnGraph(id: string, signal?: AbortSignal) {
+    const { nodes, edges } = await load(id, signal)
+    return { nodes, edges }
+  },
   async snapshot(id: string, signal?: AbortSignal): Promise<Snapshot> {
     const { snapshot, files } = await load(id, signal)
     return { ...snapshot, state: 'completed' as const, file_count: Object.keys(files).length, error: null }
