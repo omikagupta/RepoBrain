@@ -92,6 +92,11 @@ as text. It does not fetch submodules or run repository code. Repository-level
 license classification does not certify the terms of every individual file.
 Avoid redistributing imported source without checking the relevant notices.
 
+If GitHub cannot find a license for the selected commit, the importer stops
+even when the repository is public. Use a ref with a recognized supported
+license. The importer reports an unresolvable ref and a commit without
+supported source files separately.
+
 Imported projects support keyword search, source browsing, and static
 dependency graphs. The dedicated worker uses pinned web-tree-sitter 0.25.10
 with Python 0.25.0, JavaScript 0.25.0, TypeScript/TSX 0.23.2, Java 0.23.5, C
