@@ -2,7 +2,17 @@ import { sourceLines } from './validation'
 
 export const documentLimits = { files: 8, fileBytes: 32 * 1024, totalBytes: 128 * 1024 }
 export type ProjectDocument = { text: string; sha256: string }
-export type ProjectDocuments = { commitSha: string; files: Record<string, ProjectDocument> }
+export type DocumentationFailure = 'rate-limit' | 'network' | 'http'
+export const documentationWarnings = {
+  'rate-limit': 'GitHub rate limit reached while loading documentation.',
+  network: 'The GitHub connection was interrupted while loading documentation.',
+  http: 'GitHub could not load the requested documentation.',
+} satisfies Record<DocumentationFailure, string>
+export type ProjectDocuments = {
+  commitSha: string
+  files: Record<string, ProjectDocument>
+  unavailable?: DocumentationFailure
+}
 
 export function documentPriority(path: string) {
   if (/^readme(?:\.(?:md|markdown|rst|txt))?$/i.test(path)) return 0
@@ -13,6 +23,8 @@ export function documentPriority(path: string) {
 export function validProjectDocuments(value: ProjectDocuments, commitSha: string) {
   if (!value || value.commitSha !== commitSha || !value.files || typeof value.files !== 'object' || Array.isArray(value.files)) return false
   const files = Object.entries(value.files)
+  if (value.unavailable !== undefined &&
+    (!['rate-limit', 'network', 'http'].includes(value.unavailable) || files.length !== 0)) return false
   if (files.length > documentLimits.files) return false
   const encoder = new TextEncoder()
   let bytes = 0
@@ -24,6 +36,12 @@ export function validProjectDocuments(value: ProjectDocuments, commitSha: string
     bytes += length
   }
   return bytes <= documentLimits.totalBytes
+}
+
+export async function documentHashMatches(file: ProjectDocument) {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(file.text))
+  const hash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('')
+  return hash === file.sha256
 }
 
 export function orderedDocuments(documents?: ProjectDocuments) {

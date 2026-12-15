@@ -1,6 +1,6 @@
 import { browserKey, browserProfile, cDialect, graphLimits, sourceLanguage, type BrowserSnapshot } from './browserAnalysis'
 import { importLimits } from './githubImport'
-import { validProjectDocuments } from './projectDocuments'
+import { documentHashMatches, validProjectDocuments } from './projectDocuments'
 import { sourceLines, uuidPattern, validRepository } from './validation'
 
 const databaseName = 'repobrain-browser'
@@ -135,11 +135,7 @@ export async function restoreBrowserSnapshots() {
     const records: BrowserSnapshot[] = []
     for (const candidate of candidates) {
       const files = [...Object.values(candidate.files), ...Object.values(candidate.documentation?.files ?? {})]
-      const valid = await Promise.all(files.map(async file => {
-        const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(file.text))
-        const hash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('')
-        return hash === file.sha256
-      }))
+      const valid = await Promise.all(files.map(documentHashMatches))
       if (valid.every(Boolean)) records.push(candidate)
     }
     return { records, invalid: request.result.length - records.length }

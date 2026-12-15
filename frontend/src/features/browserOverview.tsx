@@ -1,6 +1,7 @@
 import { Link, useSearchParams } from 'react-router-dom'
 import type { ReactNode } from 'react'
 import type { AnalysisDiagnostic, BrowserSnapshot } from '../api/browserAnalysis'
+import { documentationWarnings } from '../api/projectDocuments'
 import { browserGuide } from './browserGuide'
 import { sourceCitation } from './learningPath'
 
@@ -39,6 +40,9 @@ export function BrowserOverview({ snapshot, children }: { snapshot: BrowserSnaps
       <h2 id="browser-coverage">Partial repository coverage</h2>
       <p>This snapshot contains {files} retained source {files === 1 ? 'file' : 'files'} from the pinned commit.
         Search and graph exploration are limited to saved files.</p>
+      {snapshot.documentation?.unavailable && <p className="notice" role="status">
+        {documentationWarnings[snapshot.documentation.unavailable]} Verified source was saved. Open Learn for retry instructions.
+      </p>}
       <dl className="readiness">
         <div><dt>Detected languages</dt><dd>{languages.map(([name, count]) => name + ' (' + count + ')').join(', ')}</dd></div>
         <div><dt>Files sent through analysis</dt><dd>{analysis.summary.analyzed_files}</dd></div>

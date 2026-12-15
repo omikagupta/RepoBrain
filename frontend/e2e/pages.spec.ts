@@ -3,6 +3,27 @@ import { createHash } from 'node:crypto'
 import bundle from '../pages-data/snapshot.json' with { type: 'json' }
 import sampleDocs from '../pages-data/tomli-documentation.json' with { type: 'json' }
 
+for (const problem of ['missing', 'invalid', 'wrong commit', 'bad hash'] as const) {
+  test('keeps Tomli source usable when bundled documentation is ' + problem, async ({ page }) => {
+    await page.route(/\/assets\/tomli-documentation-[^/]+\.js$/, route => {
+      if (problem === 'missing') return route.fulfill({ status: 404 })
+      const data = structuredClone(sampleDocs)
+      if (problem === 'wrong commit') data.commitSha = '0'.repeat(40)
+      if (problem === 'invalid') data.files['README.md'].sha256 = 'invalid'
+      if (problem === 'bad hash') data.files['README.md'].text = 'This is unverified sample content.'
+      return route.fulfill({ contentType: 'text/javascript', body: 'export default ' + JSON.stringify(data) })
+    })
+    await page.goto('./')
+    await page.getByRole('link', { name: 'Explore a sample project', exact: true }).first().click()
+    await page.getByRole('link', { name: 'Learn this repository' }).click()
+    await expect(page.getByText('The prepared Tomli documentation could not be loaded or verified.')).toBeVisible()
+    await expect(page.getByText('Not established from available documentation')).toHaveCount(0)
+    await expect(page.getByRole('link', { name: 'src/tomli/_parser.py:703' })).toBeVisible()
+    await page.getByRole('navigation', { name: 'Repository modes' }).getByRole('link', { name: 'Analyse' }).click()
+    await expect(page.getByRole('heading', { name: 'Analyse hukkin/tomli' })).toBeVisible()
+  })
+}
+
 test('approved source hashes and exported graph agree with the pinned snapshot', () => {
   expect(bundle.snapshot.repository).toBe('hukkin/tomli')
   expect(bundle.snapshot.commit_sha).toBe('43a86ade8b795c6ef9b4ec53372a607cd1ed426f')
@@ -371,6 +392,35 @@ test.describe('browser GitHub import', () => {
         await expect(page.getByText('Documentation did not match the pinned Git tree.')).toBeVisible()
       }
       await expect(page.getByText('No saved imports yet.')).toBeVisible()
+    })
+  }
+
+  for (const [kind, detail] of [
+    ['rate limit', 'GitHub rate limit'], ['network interruption', 'connection was interrupted'],
+    ['HTTP error', 'GitHub could not load the requested documentation'],
+  ] as const) {
+    test('saves verified source after a documentation ' + kind, async ({ page }) => {
+      const verified = 'This is a tool for demonstrating verified source.'
+      await page.route(base + '/git/trees/' + treeSha + '?recursive=1', route => route.fulfill({ json: {
+        truncated: false, tree: [...entries, entry('README.md', verified), entry('CONTRIBUTING.md', 'Contributing'), entry('package.json', '{}')],
+      } }))
+      await page.route(raw + '/README.md', route => route.fulfill({ body: verified }))
+      await page.route(raw + '/CONTRIBUTING.md', route => kind === 'network interruption' ? route.abort('connectionreset')
+        : route.fulfill({ status: kind === 'rate limit' ? 429 : 503 }))
+      const laterRequests: string[] = []
+      page.on('request', request => { if (request.url() === raw + '/package.json') laterRequests.push(request.url()) })
+      await page.getByLabel('Public GitHub repository URL').fill('https://github.com/example/python-project')
+      await page.getByRole('button', { name: 'Import and analyse' }).click()
+      await expect(page.getByRole('status').filter({ hasText: detail })).toBeVisible()
+      await page.getByRole('link', { name: 'Learn this repository' }).click()
+      await expect(page.getByText(detail, { exact: false })).toBeVisible()
+      await expect(page.getByText('Not established from available documentation')).toHaveCount(0)
+      await expect(page.getByText('Read README.md', { exact: true })).toHaveCount(0)
+      expect(laterRequests).toEqual([])
+      await page.reload()
+      await expect(page.getByText(detail, { exact: false })).toBeVisible()
+      await page.getByRole('link', { name: 'peer.py:2' }).click()
+      await expect(page.getByRole('region', { name: 'Evidence inspector' })).toContainText('class Worker:')
     })
   }
 

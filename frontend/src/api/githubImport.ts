@@ -1,6 +1,6 @@
 import { sourceLanguage } from './browserAnalysis'
 import type { Identity } from './contracts'
-import { documentLimits, documentPriority, type ProjectDocuments } from './projectDocuments'
+import { documentLimits, documentPriority, type DocumentationFailure, type ProjectDocuments } from './projectDocuments'
 
 export const importLimits = { entries: 10_000, files: 40, fileBytes: 128 * 1024, totalBytes: 2 * 1024 * 1024 }
 const shaPattern = /^[a-f0-9]{40}$/
@@ -17,6 +17,10 @@ const missingMessages = {
 } as const
 type RequestStage = keyof typeof missingMessages
 const connectionMessage = 'GitHub could not be reached. Check your connection and retry, or use the direct repository URL if it redirected.'
+
+class GitHubReadFailure extends Error {
+  constructor(readonly kind: DocumentationFailure, message: string) { super(message) }
+}
 
 export interface ImportedSnapshot {
   snapshot: Identity
@@ -58,7 +62,7 @@ async function read(url: string, limit: number, signal: AbortSignal, stage: Requ
     response = await fetch(url, { signal, redirect: 'error', credentials: 'omit', referrerPolicy: 'no-referrer' })
   } catch {
     signal.throwIfAborted()
-    fail(connectionMessage)
+    throw new GitHubReadFailure('network', connectionMessage)
   }
   if (!response.ok || !response.body) {
     await response.body?.cancel()
@@ -67,8 +71,9 @@ async function read(url: string, limit: number, signal: AbortSignal, stage: Requ
       const retry = Number(response.headers.get('retry-after'))
       const when = retry > 0 ? ' in about ' + retry + ' seconds' : reset > Date.now() / 1000
         ? ' after ' + new Date(reset * 1000).toLocaleTimeString() : ' later'
-      fail('GitHub rate limit reached. Try again' + when + ', or open Tomli now.')
+      throw new GitHubReadFailure('rate-limit', 'GitHub rate limit reached. Try again' + when + ', or open Tomli now.')
     }
+    if (stage === 'documentation') throw new GitHubReadFailure('http', missingMessages.documentation)
     if (response.status === 404 || (stage === 'ref' && response.status === 422)) fail(missingMessages[stage])
     if (stage === 'ref' && response.status === 409) fail('GitHub could not read commits from this repository. Check that it has at least one commit, or try another repository.')
     fail('GitHub refused the request. Try again later or open Tomli.')
@@ -80,7 +85,7 @@ async function read(url: string, limit: number, signal: AbortSignal, stage: Requ
     for (;;) {
       const { done, value } = await reader.read().catch(() => {
         signal.throwIfAborted()
-        fail('The connection to GitHub was interrupted. Check your connection and retry.')
+        throw new GitHubReadFailure('network', 'The connection to GitHub was interrupted. Check your connection and retry.')
       })
       if (done) break
       total += value.length
@@ -230,8 +235,17 @@ export async function importGitHub(url: string, ref: string, signal: AbortSignal
     documentAttempts++
     documentBytes += size
     progress('Reading pinned documentation · ' + documentAttempts + ' of up to ' + documentLimits.files)
-    const body = await read('https://raw.githubusercontent.com/' + canonical + '/' + sha + '/' + path.split('/').map(encodeURIComponent).join('/'),
-      documentLimits.fileBytes, signal, 'documentation')
+    let body: Uint8Array<ArrayBuffer>
+    try {
+      body = await read('https://raw.githubusercontent.com/' + canonical + '/' + sha + '/' + path.split('/').map(encodeURIComponent).join('/'),
+        documentLimits.fileBytes, signal, 'documentation')
+    } catch (error) {
+      signal.throwIfAborted()
+      if (!(error instanceof GitHubReadFailure)) throw error
+      documentation.files = Object.create(null)
+      documentation.unavailable = error.kind
+      break
+    }
     if (body.length !== size || await gitBlobHash(body) !== entry.sha) fail('Documentation did not match the pinned Git tree.')
     let text: string
     try { text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(body) } catch { skip('Non-UTF-8 documentation'); continue }

@@ -2,7 +2,7 @@ import { ArrowRight, BookOpen, FileCode2, Network, Search } from 'lucide-react'
 import { Link, useLocation } from 'react-router-dom'
 import { importedSnapshot } from '../api/pages'
 import type { Snapshot } from '../api/contracts'
-import { documentationEvidence, orderedDocuments, validProjectDocuments, type ProjectDocuments } from '../api/projectDocuments'
+import { documentationEvidence, documentationWarnings, documentHashMatches, orderedDocuments, validProjectDocuments, type ProjectDocuments } from '../api/projectDocuments'
 import { useQuery } from '@tanstack/react-query'
 import { pinnedLink } from '../api/validation'
 import { Busy, Empty, ErrorNotice, Heading } from '../ui'
@@ -52,25 +52,30 @@ function DocumentLink({ snapshot, path, line }: { snapshot: Snapshot; path: stri
   return href ? <a href={href} target="_blank" rel="noopener noreferrer"><code>{path}{line ? ':' + line : ''}</code></a> : <code>{path}</code>
 }
 
-function ReadingPlan({ snapshot, files, coverage, reading, documentation }: {
+function ReadingPlan({ snapshot, files, coverage, reading, documentation, sampleDocumentationFailed }: {
   snapshot: Snapshot; files: string[]; coverage: string; reading: ReadingFile[]; documentation?: ProjectDocuments
+  sampleDocumentationFailed?: boolean
 }) {
   const id = snapshot.snapshot_id
   const evidence = documentationEvidence(documentation, files)
+  const warning = documentation?.unavailable
+  const reimport = '/import?' + new URLSearchParams({
+    repository: 'https://github.com/' + snapshot.repository, ref: snapshot.commit_sha,
+  })
   return <div className="page-stack">
     <Heading eyebrow="Learn mode" title={'Learn ' + snapshot.repository}>Get oriented in the saved source and decide what to read next.</Heading>
     <section className="panel pad stack">
       <h2>Project overview</h2>
-      {evidence.purpose ? <div className="stack">
+      {sampleDocumentationFailed ? <p className="notice" role="status">The prepared Tomli documentation could not be loaded or verified. You can still read the saved source.</p>
+        : warning ? <p className="notice" role="status">{documentationWarnings[warning]} Verified source was saved. <Link to={reimport}>Re-import this pinned commit</Link> to retry documentation later.</p>
+        : evidence.purpose ? <div className="stack">
         <p><strong>From the README</strong></p>
         <blockquote>{evidence.purpose.text}</blockquote>
         <DocumentLink snapshot={snapshot} path={evidence.purpose.path} line={evidence.purpose.line} />
       </div> : <p>Not established from available documentation.{evidence.readme && <> Read the pinned <DocumentLink snapshot={snapshot} path={evidence.readme} />.</>}</p>}
       <p>{files.length} saved source {files.length === 1 ? 'file' : 'files'} · <code>{snapshot.commit_sha.slice(0, 12)}</code></p>
       <p>This is a retained subset of the repository. Setup steps and runtime behavior require separate evidence.</p>
-      {!documentation && <p>Documentation was not included in this saved snapshot. <Link to={'/import?' + new URLSearchParams({
-        repository: 'https://github.com/' + snapshot.repository, ref: snapshot.commit_sha,
-      })}>Import this repository again</Link> to look for documentation at this commit.</p>}
+      {!documentation && !sampleDocumentationFailed && <p>Documentation was not included in this saved snapshot. <Link to={reimport}>Import this repository again</Link> to look for documentation at this commit.</p>}
       {orderedDocuments(documentation).map(([path, file]) => <details key={path}>
         <summary>Read {path}</summary>
         <p><DocumentLink snapshot={snapshot} path={path} /></p>
@@ -84,7 +89,8 @@ function ReadingPlan({ snapshot, files, coverage, reading, documentation }: {
         {evidence.technologies.map(item => <li key={item.path + ':' + item.declaration}>
           <strong>{item.name}</strong> · <code>{item.declaration}</code> · <DocumentLink snapshot={snapshot} path={item.path} line={item.line} />
         </li>)}
-      </ul> : <p>No supported framework or build-tool declarations were identified in the saved manifests.</p>}
+      </ul> : <p>{warning || sampleDocumentationFailed ? 'Manifest evidence is unavailable.'
+        : 'No supported framework or build-tool declarations were identified in the saved manifests.'}</p>}
       <p>Manifest declarations show what the project lists. Runtime use requires separate evidence.</p>
     </section>
     <section className="panel pad stack">
@@ -113,14 +119,19 @@ function ReadingPlan({ snapshot, files, coverage, reading, documentation }: {
 
 function SampleLearning({ snapshot }: { snapshot: Snapshot }) {
   const sample = useSample()
-  const documentation = useQuery({ queryKey: ['shipped-documentation', snapshot.commit_sha], staleTime: Infinity, queryFn: async () => {
+  const documentation = useQuery({ queryKey: ['shipped-documentation', snapshot.commit_sha], staleTime: Infinity, retry: false, queryFn: async () => {
     const { default: data } = await import('../../pages-data/tomli-documentation.json')
-    if (!validProjectDocuments(data, snapshot.commit_sha)) throw new Error('The sample documentation does not match this commit.')
+    if (!validProjectDocuments(data, snapshot.commit_sha) ||
+      !Object.hasOwn(data.files, 'README.md') || !Object.hasOwn(data.files, 'pyproject.toml') ||
+      !(await Promise.all(Object.values(data.files).map(documentHashMatches))).every(Boolean)) {
+      throw new Error('The sample documentation could not be verified.')
+    }
     return data
   } })
   if (sample.isPending || documentation.isPending) return <Busy>Loading the sample reading plan</Busy>
   if (sample.isError) return <ErrorNotice error={sample.error} />
-  return <ReadingPlan snapshot={snapshot} files={sample.data.files} documentation={documentation.data} coverage="Python" reading={[{
+  return <ReadingPlan snapshot={snapshot} files={sample.data.files} documentation={documentation.data}
+    sampleDocumentationFailed={documentation.isError} coverage="Python" reading={[{
     path: sample.data.parser.path, line: sample.data.line, reason: 'This excerpt shows the saved parse_value declaration.',
   }]} />
 }

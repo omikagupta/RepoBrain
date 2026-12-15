@@ -274,6 +274,11 @@ SHA-1 before it is hashed for storage. The completed snapshot and documents
 are saved in the same IndexedDB transaction. `restoreBrowserSnapshots`
 checks the documentation commit, paths, sizes and SHA-256. Older snapshots
 remain readable and can be re-imported at the original commit to add docs.
+If an optional document request is rate-limited, interrupted or rejected by
+GitHub, the importer stops documentation requests, discards that attempt's
+documents and saves the verified source with a retry notice. Cancellation,
+invalid tree metadata, a streamed size limit violation or a blob mismatch
+still stops the import without publishing a replacement.
 
 `documentationEvidence` in `frontend/src/api/projectDocuments.ts` extracts a
 short README quotation when a supported introductory pattern matches. It
@@ -285,6 +290,8 @@ documents as inert text with separately constructed pinned GitHub links.
 For Tomli, `pages-data/tomli-documentation.json` bundles the verified README
 and pyproject.toml at the same commit as the prepared source. The Pages
 browser suite checks the Git blob identities and SHA-256 of both files.
+Learn displays a documentation-unavailable notice if either bundled file
+cannot be loaded or verified. The sample source and Analyse remain usable.
 
 **Exercise** — Add a README under an unsupported nested path to a browser
 test fixture. Confirm the importer never requests it. Change the retained
