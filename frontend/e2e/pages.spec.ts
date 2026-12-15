@@ -459,6 +459,19 @@ test.describe('browser GitHub import', () => {
   })
 
   for (const [label, path, reply, message] of [
+    ['missing public repository', base, { status: 404 }, /could not find a public repository/],
+    ['invalid ref', base + '/commits/main', { status: 422 }, /could not resolve that branch, tag, or commit/],
+    ['missing ref', base + '/commits/main', { status: 404 }, /could not resolve that branch, tag, or commit/],
+    ['missing license', base + '/license?ref=' + sha, { status: 404 }, /could not find a license at the selected commit/],
+    ['unsupported license', base + '/license?ref=' + sha, { json: {
+      path: license.path, sha: license.sha, encoding: 'base64', content: 'TUlU', license: { spdx_id: 'GPL-3.0' },
+    } }, /license at this commit is not supported/],
+    ['unclassified license', base + '/license?ref=' + sha, { json: {
+      path: license.path, sha: license.sha, encoding: 'base64', content: 'TUlU', license: null,
+    } }, /could not recognize the license at this commit/],
+    ['unsupported source files', base + '/git/trees/' + treeSha + '?recursive=1', {
+      json: { truncated: false, tree: [license, entry('questions.csv', 'title,question\n')] },
+    }, /no supported source files/],
     ['redirect', base, { status: 302, headers: { location: 'https://example.org/' } }, /redirected/],
     ['quota exhaustion', base, { status: 403, headers: { 'x-ratelimit-remaining': '0', 'access-control-expose-headers': 'x-ratelimit-remaining' } }, /rate limit reached/],
     ['truncated tree', base + '/git/trees/' + treeSha + '?recursive=1', { json: { truncated: true, tree: [] } }, /incomplete or too large/],
@@ -468,8 +481,22 @@ test.describe('browser GitHub import', () => {
       await page.getByLabel('Public GitHub repository URL').fill('https://github.com/example/python-project')
       await page.getByRole('button', { name: 'Import and analyse' }).click()
       await expect(page.getByRole('alert')).toContainText(message)
+      await expect(page.getByText('No saved imports yet.')).toBeVisible()
     })
   }
+
+  test('does not use a default-branch license from a different blob', async ({ page }) => {
+    await page.route(base + '/license?ref=' + sha, route => route.fulfill({ json: {
+      path: license.path, sha: license.sha, encoding: 'base64', content: 'TUlU', license: { spdx_id: 'NOASSERTION' },
+    } }))
+    await page.route(base + '/license', route => route.fulfill({ json: {
+      path: license.path, sha: 'c'.repeat(40), license: { spdx_id: 'MIT' },
+    } }))
+    await page.getByLabel('Public GitHub repository URL').fill('https://github.com/example/python-project')
+    await page.getByRole('button', { name: 'Import and analyse' }).click()
+    await expect(page.getByRole('alert')).toContainText('could not recognize the license')
+    await expect(page.getByText('No saved imports yet.')).toBeVisible()
+  })
 
   test('rejects a source response larger than its byte budget', async ({ page }) => {
     await page.route(raw + '/read.py', route => route.fulfill({ body: 'x'.repeat(131073) }))

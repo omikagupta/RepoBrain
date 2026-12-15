@@ -5,6 +5,16 @@ export const importLimits = { entries: 10_000, files: 40, fileBytes: 128 * 1024,
 const shaPattern = /^[a-f0-9]{40}$/
 const repositoryPattern = /^[a-z\d](?:[a-z\d-]{0,37}[a-z\d])?\/[a-z\d_.-]{1,100}$/i
 const allowedLicenses = ['MIT', 'BSD-2-Clause', 'BSD-3-Clause', 'Apache-2.0', '0BSD']
+const missingMessages = {
+  repository: 'GitHub could not find a public repository at this URL. Check the owner and repository name, and make sure it is public.',
+  ref: 'GitHub could not resolve that branch, tag, or commit. Check the ref, or leave it blank to use the default branch.',
+  tree: 'GitHub could not load the file list for this commit. Try another ref or a different repository.',
+  license: 'GitHub could not find a license at the selected commit. Choose a commit with a supported license, or try Tomli.',
+  licenseClassification: 'GitHub could not recognize the license at the selected commit. Choose a commit with a supported license, or try Tomli.',
+  source: 'GitHub could not load a source file at the selected commit. Try importing again or choose a different ref.',
+} as const
+type RequestStage = keyof typeof missingMessages
+const connectionMessage = 'GitHub could not be reached. Check your connection and retry, or use the direct repository URL if it redirected.'
 
 export interface ImportedSnapshot {
   snapshot: Identity
@@ -39,13 +49,13 @@ function record(value: unknown): Record<string, unknown> {
   return value as Record<string, unknown>
 }
 
-async function read(url: string, limit: number, signal: AbortSignal): Promise<Uint8Array<ArrayBuffer>> {
+async function read(url: string, limit: number, signal: AbortSignal, stage: RequestStage): Promise<Uint8Array<ArrayBuffer>> {
   let response: Response
   try {
     response = await fetch(url, { signal, redirect: 'error', credentials: 'omit', referrerPolicy: 'no-referrer' })
   } catch {
     signal.throwIfAborted()
-    fail('GitHub could not be reached or redirected this request. Check the repository URL and your connection.')
+    fail(connectionMessage)
   }
   if (!response.ok || !response.body) {
     await response.body?.cancel()
@@ -56,7 +66,8 @@ async function read(url: string, limit: number, signal: AbortSignal): Promise<Ui
         ? ' after ' + new Date(reset * 1000).toLocaleTimeString() : ' later'
       fail('GitHub rate limit reached. Try again' + when + ', or open Tomli now.')
     }
-    if (response.status === 404) fail('GitHub could not find this public repository, ref, or file. Check the URL and ref.')
+    if (response.status === 404 || (stage === 'ref' && response.status === 422)) fail(missingMessages[stage])
+    if (stage === 'ref' && response.status === 409) fail('GitHub could not read commits from this repository. Check that it has at least one commit, or try another repository.')
     fail('GitHub refused the request. Try again later or open Tomli.')
   }
   const reader = response.body.getReader()
@@ -64,7 +75,10 @@ async function read(url: string, limit: number, signal: AbortSignal): Promise<Ui
   let total = 0
   try {
     for (;;) {
-      const { done, value } = await reader.read()
+      const { done, value } = await reader.read().catch(() => {
+        signal.throwIfAborted()
+        fail('The connection to GitHub was interrupted. Check your connection and retry.')
+      })
       if (done) break
       total += value.length
       if (total > limit) fail('A GitHub response exceeded the import limit.')
@@ -80,8 +94,8 @@ async function read(url: string, limit: number, signal: AbortSignal): Promise<Ui
   return bytes
 }
 
-async function json(url: string, limit: number, signal: AbortSignal) {
-  const bytes = await read(url, limit, signal)
+async function json(url: string, limit: number, signal: AbortSignal, stage: RequestStage) {
+  const bytes = await read(url, limit, signal, stage)
   let data: unknown
   try { data = JSON.parse(new TextDecoder().decode(bytes)) } catch { fail('GitHub returned unreadable metadata.') }
   return record(data)
@@ -110,19 +124,19 @@ export async function importGitHub(url: string, ref: string, signal: AbortSignal
   const { repository, revision } = importInput(url, ref)
   const api = 'https://api.github.com/repos/'
   progress('Checking the public repository')
-  const repo = await json(api + repository, 64 * 1024, signal)
+  const repo = await json(api + repository, 64 * 1024, signal, 'repository')
   if (repo.private !== false || typeof repo.full_name !== 'string' || typeof repo.default_branch !== 'string') fail('Choose a public GitHub repository.')
   const canonical = repositoryName(repo.full_name)
   if (canonical.toLowerCase() !== repository.toLowerCase()) fail('This repository moved. Enter its current GitHub URL.')
   const base = api + canonical
   progress('Pinning the selected version')
-  const commit = await json(base + '/commits/' + encodeURIComponent(revision || repo.default_branch), 1024 * 1024, signal)
+  const commit = await json(base + '/commits/' + encodeURIComponent(revision || repo.default_branch), 1024 * 1024, signal, 'ref')
   const sha = commit.sha
   if (typeof sha !== 'string' || !shaPattern.test(sha) || (shaPattern.test(revision) && sha !== revision)) fail('GitHub did not resolve the requested commit.')
   const treeSha = record(record(commit.commit).tree).sha
   if (typeof treeSha !== 'string' || !shaPattern.test(treeSha)) fail('GitHub did not identify a commit tree.')
   progress('Reading the file list')
-  const tree = await json(base + '/git/trees/' + treeSha + '?recursive=1', 3 * 1024 * 1024, signal)
+  const tree = await json(base + '/git/trees/' + treeSha + '?recursive=1', 3 * 1024 * 1024, signal, 'tree')
   if (tree.truncated !== false || !Array.isArray(tree.tree) || tree.tree.length > importLimits.entries) fail('The file tree is incomplete or too large. Try a smaller repository.')
   const entries = tree.tree.map(record)
   const paths = new Set<string>()
@@ -131,8 +145,8 @@ export async function importGitHub(url: string, ref: string, signal: AbortSignal
     paths.add(entry.path)
   }
   progress('Checking license at the pinned commit')
-  const license = await json(base + '/license?ref=' + sha, 256 * 1024, signal)
-  let spdx = record(license.license).spdx_id
+  const license = await json(base + '/license?ref=' + sha, 256 * 1024, signal, 'license')
+  let spdx = license.license == null ? undefined : record(license.license).spdx_id
   const licensePath = license.path
   if (!safePath(licensePath) || license.encoding !== 'base64' || typeof license.content !== 'string' ||
     !entries.some(entry => entry.path === licensePath && entry.sha === license.sha &&
@@ -142,10 +156,16 @@ export async function importGitHub(url: string, ref: string, signal: AbortSignal
   // GitHub can omit classification on a pinned ref. Use the default branch
   // classification only when it identifies the exact same license blob.
   if (spdx === 'NOASSERTION') {
-    const current = await json(base + '/license', 256 * 1024, signal)
-    if (current.sha === license.sha && current.path === licensePath) spdx = record(current.license).spdx_id
+    const current = await json(base + '/license', 256 * 1024, signal, 'licenseClassification')
+    if (current.sha === license.sha && current.path === licensePath) {
+      spdx = current.license == null ? undefined : record(current.license).spdx_id
+    }
   }
-  if (typeof spdx !== 'string' || !allowedLicenses.includes(spdx)) fail('This beta requires a recognized permissive license at the selected commit.')
+  if (typeof spdx !== 'string' || !allowedLicenses.includes(spdx)) {
+    const reason = typeof spdx === 'string' && spdx !== 'NOASSERTION' && spdx !== 'OTHER'
+      ? 'The license at this commit is not supported.' : 'GitHub could not recognize the license at this commit.'
+    fail(reason + ' Choose a commit with MIT, BSD-2-Clause, BSD-3-Clause, Apache-2.0 or 0BSD, or try Tomli.')
+  }
   const licenseBytes = Uint8Array.from(atob(license.content), ch => ch.charCodeAt(0))
   if (await gitBlobHash(licenseBytes) !== license.sha) fail('The license did not match the pinned Git tree.')
   const notice = new TextDecoder('utf-8', { fatal: true }).decode(licenseBytes)
@@ -167,7 +187,7 @@ export async function importGitHub(url: string, ref: string, signal: AbortSignal
     if (attempted >= importLimits.files || bytes + size > importLimits.totalBytes) { skip('Import budget'); continue }
     attempted += 1
     progress('Reading source files · ' + attempted + ' of up to ' + importLimits.files)
-    const body = await read('https://raw.githubusercontent.com/' + canonical + '/' + sha + '/' + path.split('/').map(encodeURIComponent).join('/'), importLimits.fileBytes, signal)
+    const body = await read('https://raw.githubusercontent.com/' + canonical + '/' + sha + '/' + path.split('/').map(encodeURIComponent).join('/'), importLimits.fileBytes, signal, 'source')
     if (body.length !== size) fail('Source size did not match the pinned Git tree.')
     if (await gitBlobHash(body) !== entry.sha) fail('Source content did not match the pinned Git tree.')
     let text: string
@@ -179,7 +199,12 @@ export async function importGitHub(url: string, ref: string, signal: AbortSignal
     count += 1
   }
   signal.throwIfAborted()
-  if (!count) fail('No supported UTF-8 Python, JavaScript, TypeScript, Java, C or C++ source fit the import limits at this commit.')
+  if (!count) {
+    if (attempted || skipped['File size limit']) {
+      fail('No supported source files could be saved. Choose a commit with smaller UTF-8 source files. The per-file limit is 128 KiB.')
+    }
+    fail('This commit has no supported source files. Choose a repository with Python, JavaScript, TypeScript, Java, C or C++ source, or try Tomli.')
+  }
   return { snapshot: { snapshot_id: crypto.randomUUID(), repository: canonical, commit_sha: sha },
     files, license: { id: spdx, path: licensePath, text: notice }, skipped, entries: entries.length, bytes }
 }
