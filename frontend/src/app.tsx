@@ -15,7 +15,7 @@ import { WorkspacePage } from './features/workspace'
 import { SourcePage } from './features/source'
 import { ResearchPage } from './features/research'
 import { useDemo } from './features/demo'
-import { importedSnapshot, publicDemo } from './api/pages'
+import { publicDemo } from './api/pages'
 import { GitHubImportPage } from './features/githubImport'
 import { LandingPage } from './features/landing'
 import { SampleOverview } from './features/sampleWorkspace'
@@ -144,6 +144,8 @@ function SnapshotRoute() {
     ? <ErrorNotice error={demo.error} />
     : <Empty>This snapshot is not available in the demo. If browser storage was cleared, import it again.</Empty>}</Shell>
   const modePage = publicDemo && (page === 'learn' || page === 'analyse')
+  // The Pages manifest lists its bundled sample first, followed by browser imports.
+  const shippedSample = publicDemo && demo.snapshots[0]?.snapshot_id === snapshotId
   if (!modePage && page !== 'repository' && !items.some((item) => item.key === page)) return <Navigate replace to={'/snapshots/' + snapshotId + '/overview'} />
   const choices = publicDemo ? <ModeChoices id={snapshotId} /> : undefined
   return <Shell snapshot={record} id={snapshotId}>
@@ -152,11 +154,11 @@ function SnapshotRoute() {
     {record && (record.state === 'pending' || record.state === 'running') && <div className="notice polling"><Activity size={16} /> Ingestion is {record.state}. <button className="quiet" onClick={snapshot.refresh}>Refresh status</button></div>}
     {page === 'repository' && <RepositoryPage key={snapshotId} id={snapshotId} snapshot={record} />}
     {page === 'research' && <ResearchPage />}
-    {record && page === 'overview' && (publicDemo && !importedSnapshot(snapshotId)
+    {record && page === 'overview' && (shippedSample
       ? <SampleOverview>{choices}</SampleOverview> : <Overview key={snapshotId} snapshot={record}>{choices}</Overview>)}
     {record && !['overview', 'repository', 'research'].includes(page) && (record.state !== 'completed'
       ? <Empty>Ingestion must complete before opening this workspace.</Empty>
-      : modePage ? page === 'learn' ? <PublicLearn snapshot={record} /> : <PublicAnalyse snapshot={record} />
+      : modePage ? page === 'learn' ? <PublicLearn snapshot={record} shippedSample={shippedSample} /> : <PublicAnalyse snapshot={record} />
       : page === 'understanding' ? demo.readOnly ? <Empty>Project Understander is unavailable in this demo.</Empty> : <Understander key={snapshotId} id={snapshotId} canGenerate={canGenerate} />
       : page === 'learning' ? demo.readOnly || publicDemo ? <Empty>Learning is unavailable in this demo.</Empty> : <Learning key={snapshotId} id={snapshotId} canGenerate={canGenerate} />
       : page === 'search' ? <SearchPage key={snapshotId} id={snapshotId} canDraft={canGenerate} /> : page === 'source' ? <SourcePage key={snapshotId} id={snapshotId} /> : page === 'answers'

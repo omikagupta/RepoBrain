@@ -242,6 +242,11 @@ test.describe('browser GitHub import', () => {
     await page.keyboard.press('Enter')
     await expect(page.getByRole('heading', { name: 'Learn example/python-project' })).toBeVisible()
     const learnUrl = page.url()
+    const githubRequests: string[] = []
+    page.on('request', request => {
+      if (['api.github.com', 'raw.githubusercontent.com'].includes(new URL(request.url()).hostname))
+        githubRequests.push(request.url())
+    })
     const switcher = page.getByRole('navigation', { name: 'Repository modes' })
     await expect(switcher.getByRole('link', { name: 'Learn', exact: true })).toHaveAttribute('aria-current', 'true')
     await page.getByRole('link', { name: 'peer.py:2' }).click()
@@ -256,20 +261,35 @@ test.describe('browser GitHub import', () => {
     await page.reload()
     await expect(page.getByRole('heading', { name: 'Analyse example/python-project' })).toBeVisible()
     const tools = page.getByRole('region', { name: 'Analysis tools' })
+    await page.getByRole('link', { name: /Review import diagnostics/ }).click()
+    await expect(switcher.getByRole('link', { name: 'Analyse', exact: true })).toHaveAttribute('aria-current', 'true')
+    await page.goBack()
     await tools.getByRole('link', { name: /Dependency graph/ }).click()
     await expect(page.getByRole('heading', { name: 'Dependency graph' })).toBeVisible()
+    await expect(switcher.getByRole('link', { name: 'Analyse', exact: true })).toHaveAttribute('aria-current', 'true')
     await switcher.getByRole('link', { name: 'Analyse', exact: true }).click()
     await tools.getByRole('link', { name: /Code search/ }).click()
     await page.getByLabel('Search query').fill('parse_value')
     await page.getByRole('button', { name: 'Search', exact: true }).click()
     await expect(page.getByRole('region', { name: 'Search results' })).toContainText('pkg/tools.py')
+    await expect(switcher.getByRole('link', { name: 'Analyse', exact: true })).toHaveAttribute('aria-current', 'true')
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
     await page.getByRole('link', { name: 'My repositories', exact: true }).click()
+    await expect(page.getByRole('link', { name: /example\/python-project/ })).toHaveCount(1)
+    expect(githubRequests).toEqual([])
     page.once('dialog', dialog => dialog.accept())
     await page.getByRole('button', { name: 'Delete example/python-project' }).click()
     await expect(page.getByText('No saved imports yet.')).toBeVisible()
     await page.reload()
     await expect(page.getByText('No saved imports yet.')).toBeVisible()
+    await page.goto(learnUrl)
+    await expect(page.getByText(/This snapshot is not available in the demo/)).toBeVisible()
+    await expect(page.getByRole('heading', { name: /Learn .*tomli/i })).toHaveCount(0)
+    await page.getByRole('link', { name: 'Help', exact: true }).click()
+    await expect(page.getByRole('heading', { name: 'Help', exact: true })).toBeVisible()
+    await page.getByRole('link', { name: 'Import a GitHub repository', exact: true }).last().click()
+    await expect(page.getByLabel('Public GitHub repository URL')).toBeVisible()
+    await page.getByRole('link', { name: 'My repositories', exact: true }).click()
     await page.getByRole('link', { name: 'Open Tomli' }).click()
     await page.getByRole('link', { name: 'Learn this repository' }).click()
     await expect(page.getByRole('heading', { name: 'Learn hukkin/tomli' })).toBeVisible()
@@ -376,26 +396,42 @@ test.describe('browser GitHub import', () => {
 
   test('ignores corrupted records and keeps the Tomli fallback available', async ({ page }) => {
     await expect(page.getByText('No saved imports yet.')).toBeVisible()
-    await page.evaluate(async () => {
+    await page.getByLabel('Public GitHub repository URL').fill('https://github.com/example/python-project')
+    await page.getByRole('button', { name: 'Import and analyse' }).click()
+    await expect(page.getByRole('link', { name: 'Learn this repository' })).toBeVisible()
+    const importedId = page.url().split('/').at(-2)!
+    await page.evaluate(async ({ importedId, sampleId }) => {
       await new Promise<void>((resolve, reject) => {
         const request = indexedDB.open('repobrain-browser', 1)
         request.onerror = () => reject(request.error)
         request.onsuccess = () => {
           const db = request.result
           const transaction = db.transaction('snapshots', 'readwrite')
-          transaction.objectStore('snapshots').put({ key: 'corrupted', files: {} })
+          const store = transaction.objectStore('snapshots')
+          store.put({ key: 'corrupted', files: {} })
+          const saved = store.getAll()
+          saved.onsuccess = () => {
+            const imported = saved.result.find(record => record.snapshot?.snapshot_id === importedId)
+            if (!imported) { transaction.abort(); return }
+            store.put(JSON.parse(JSON.stringify(imported).replaceAll(importedId, sampleId)))
+          }
           transaction.oncomplete = () => { db.close(); resolve() }
           transaction.onabort = () => { db.close(); reject(transaction.error) }
         }
       })
-    })
+    }, { importedId, sampleId: bundle.snapshot.snapshot_id })
+    await page.getByRole('link', { name: 'My repositories', exact: true }).click()
     await page.reload()
     await expect(page.getByText(/Some stored snapshots could not be reopened/)).toBeVisible()
     await expect(page.getByRole('link', { name: 'Open Tomli' })).toBeVisible()
+    await expect(page.getByText('No saved imports yet.')).toBeVisible()
     page.once('dialog', dialog => dialog.accept())
     await page.getByRole('button', { name: 'Clear browser storage' }).click()
     await expect(page.getByText('Browser library cleared.')).toBeVisible()
     await expect(page.getByText(/Some stored snapshots could not be reopened/)).toHaveCount(0)
+    await page.getByRole('link', { name: 'Open Tomli' }).click()
+    await page.getByRole('link', { name: 'Learn this repository' }).click()
+    await expect(page.getByRole('heading', { name: 'Learn hukkin/tomli' })).toBeVisible()
   })
 
   test('resolves supported imports and omits ambiguous and unsupported targets', async ({ page }) => {

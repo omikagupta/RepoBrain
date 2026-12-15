@@ -2,7 +2,7 @@ import { ArrowRight, BookOpen, FileCode2, Network, Search } from 'lucide-react'
 import { Link, useLocation } from 'react-router-dom'
 import { importedSnapshot } from '../api/pages'
 import type { Snapshot } from '../api/contracts'
-import { Busy, ErrorNotice, Heading } from '../ui'
+import { Busy, Empty, ErrorNotice, Heading } from '../ui'
 import { browserGuide } from './browserGuide'
 import { sourceCitation } from './learningPath'
 import { useSample } from './sampleWorkspace'
@@ -11,9 +11,11 @@ export function PublicModeNavigation({ id }: { id: string }) {
   const { pathname, search } = useLocation()
   const base = '/snapshots/' + id
   const page = pathname.split('/').at(-1)
-  const fromLearn = new URLSearchParams(search).get('mode') === 'learn'
+  const params = new URLSearchParams(search)
+  const fromLearn = params.get('mode') === 'learn'
+  const diagnostics = page === 'overview' && params.get('details') === 'diagnostics'
   const active = page === 'learn' || (page === 'source' && fromLearn) ? 'learn'
-    : ['analyse', 'graph', 'search', 'source'].includes(page ?? '') ? 'analyse' : null
+    : diagnostics || ['analyse', 'graph', 'search', 'source'].includes(page ?? '') ? 'analyse' : null
   return <nav className="mode-switch" aria-label="Repository modes">
     <Link to={base + '/learn'} aria-current={active === 'learn' ? 'true' : undefined}><BookOpen size={16} />Learn</Link>
     <Link to={base + '/analyse'} aria-current={active === 'analyse' ? 'true' : undefined}><Network size={16} />Analyse</Link>
@@ -75,9 +77,10 @@ function SampleLearning({ snapshot }: { snapshot: Snapshot }) {
   }]} />
 }
 
-export function PublicLearn({ snapshot }: { snapshot: Snapshot }) {
+export function PublicLearn({ snapshot, shippedSample }: { snapshot: Snapshot; shippedSample: boolean }) {
+  if (shippedSample) return <SampleLearning snapshot={snapshot} />
   const imported = importedSnapshot(snapshot.snapshot_id)
-  if (!imported) return <SampleLearning snapshot={snapshot} />
+  if (!imported) return <Empty>This snapshot is no longer available. Reopen it from My repositories or import it again.</Empty>
   const guide = browserGuide(imported)
   return <ReadingPlan snapshot={snapshot} files={Object.keys(imported.files).sort()}
     coverage={guide.languages.map(([language, count]) => language + ' (' + count + ')').join(', ')}
