@@ -1,5 +1,6 @@
 import { browserKey, browserProfile, cDialect, graphLimits, sourceLanguage, type BrowserSnapshot } from './browserAnalysis'
 import { importLimits } from './githubImport'
+import { documentHashMatches, validProjectDocuments } from './projectDocuments'
 import { sourceLines, uuidPattern, validRepository } from './validation'
 
 const databaseName = 'repobrain-browser'
@@ -49,6 +50,7 @@ function usable(value: BrowserSnapshot): boolean {
     if (value.analyzer !== profile.analyzer || value.scope !== profile.scope ||
       !uuidPattern.test(snapshot.snapshot_id) || !validRepository(snapshot.repository) ||
       !/^[a-f0-9]{40}$/.test(snapshot.commit_sha) || value.key !== browserKey(snapshot, profile) ||
+      (value.documentation !== undefined && !validProjectDocuments(value.documentation, snapshot.commit_sha)) ||
       typeof license.id !== 'string' || typeof license.text !== 'string' || license.text.length > 256 * 1024 ||
       typeof license.path !== 'string' || !safePath(license.path) ||
       !Number.isSafeInteger(value.entries) || value.entries < 0 || value.entries > importLimits.entries ||
@@ -132,11 +134,8 @@ export async function restoreBrowserSnapshots() {
     const candidates = (request.result as BrowserSnapshot[]).filter(usable)
     const records: BrowserSnapshot[] = []
     for (const candidate of candidates) {
-      const valid = await Promise.all(Object.values(candidate.files).map(async file => {
-        const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(file.text))
-        const hash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('')
-        return hash === file.sha256
-      }))
+      const files = [...Object.values(candidate.files), ...Object.values(candidate.documentation?.files ?? {})]
+      const valid = await Promise.all(files.map(documentHashMatches))
       if (valid.every(Boolean)) records.push(candidate)
     }
     return { records, invalid: request.result.length - records.length }

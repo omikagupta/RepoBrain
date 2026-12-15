@@ -116,7 +116,9 @@ function Shell({ snapshot, id, children }: { snapshot?: Snapshot; id?: string; c
           <button className="icon-btn" aria-label={theme === 'dark' ? 'Use light theme' : 'Use dark theme'} type="button" onClick={toggleTheme}>{theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}</button></div>
       </header>
       <main id="workspace-main" className="main" tabIndex={-1}>
-        {publicDemo && <p className="notice public-workbench-note">Public interactive demo · Search, source and graphs run in this browser. <a href={import.meta.env.BASE_URL + 'TOMLI-LICENSE.txt'}>Tomli license</a></p>}
+        {publicDemo && <p className="notice public-workbench-note">Public interactive demo · Search, source and graphs run in this browser.
+          {(!id || id === demo.snapshots[0]?.snapshot_id) && <> <a href={import.meta.env.BASE_URL + 'TOMLI-LICENSE.txt'}>Tomli license</a></>}
+        </p>}
         {publicDemo && id && snapshot && <PublicModeNavigation id={id} />}
         {children}
       </main>

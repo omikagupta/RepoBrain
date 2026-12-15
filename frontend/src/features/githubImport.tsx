@@ -1,10 +1,11 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { analyzeBrowser } from '../api/analyzeBrowser'
 import { browserKey, browserProfile } from '../api/browserAnalysis'
 import { removeBrowserSnapshot, saveBrowserSnapshot } from '../api/browserStorage'
 import { importGitHub, importLimits } from '../api/githubImport'
+import { documentLimits } from '../api/projectDocuments'
 import { browserLibrary, refreshBrowserLibrary } from '../api/pages'
 import { Busy, ErrorNotice, Heading } from '../ui'
 import { useDemo } from './demo'
@@ -19,8 +20,9 @@ export function GitHubImportPage({ libraryOnly = false }: { libraryOnly?: boolea
   const cache = useQueryClient()
   const navigate = useNavigate()
   const operation = useRef<AbortController | null>(null)
-  const [url, setUrl] = useState('')
-  const [revision, setRevision] = useState('')
+  const [params] = useSearchParams()
+  const [url, setUrl] = useState(() => (params.get('repository') ?? '').slice(0, 200))
+  const [revision, setRevision] = useState(() => (params.get('ref') ?? '').slice(0, 200))
   const [progress, setProgress] = useState('')
   const [removing, setRemoving] = useState(false)
   const [error, setError] = useState<Error | null>(null)
@@ -88,7 +90,7 @@ export function GitHubImportPage({ libraryOnly = false }: { libraryOnly?: boolea
         placeholder="https://github.com/owner/repository" onChange={(event) => setUrl(event.target.value)} /></label>
       <label className="field">Branch, tag or commit (optional)<input maxLength={200} value={revision} disabled={!!progress || removing}
         placeholder="Default branch" onChange={(event) => setRevision(event.target.value)} /></label>
-      <details><summary>Which repositories fit?</summary><p>Up to {importLimits.entries.toLocaleString()} tree entries and {importLimits.files} source files across Python, JavaScript, TypeScript, Java, C and C++, with 128 KiB per file and 2 MiB total. Requires a recognized permissive license.</p></details>
+      <details><summary>Which repositories fit?</summary><p>Up to {importLimits.entries.toLocaleString()} tree entries and {importLimits.files} source files across Python, JavaScript, TypeScript, Java, C and C++, with 128 KiB per source file and 2 MiB of source total. Learn can also retain up to {documentLimits.files} project documents, with 32 KiB per file and 128 KiB total. Requires a recognized permissive license.</p></details>
       <div className="row"><button className="primary" disabled={!!progress || removing}>Import and analyse</button>
         {progress && <button type="button" disabled={progress === 'Cancelling import'} onClick={() => {
           operation.current?.abort()
