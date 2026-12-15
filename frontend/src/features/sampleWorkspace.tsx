@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowUpRight, FileCode2, Network, Search } from 'lucide-react'
 import { Link } from 'react-router-dom'
@@ -8,7 +8,7 @@ import { sourceCitation } from './learningPath'
 
 const parserPath = 'src/tomli/_parser.py'
 
-function useSample() {
+export function useSample() {
   return useQuery({ queryKey: ['shipped-sample'], staleTime: Infinity, queryFn: async ({ signal }) => {
     const [identity] = await pages.manifest(signal)
     const id = identity.snapshot_id
@@ -88,13 +88,14 @@ export function SamplePreview() {
   </section>
 }
 
-export function SampleOverview() {
+export function SampleOverview({ children }: { children?: ReactNode }) {
   const sample = useSample()
   if (sample.isPending) return <Busy>Opening the Tomli sample</Busy>
   if (sample.isError) return <ErrorNotice error={sample.error} />
   const { identity, base, line, parser, files, summary } = sample.data
   return <div className="page-stack">
     <Heading eyebrow="SAMPLE REPOSITORY" title={identity.repository}>Tomli reads TOML configuration files. Explore a saved version of its Python source.</Heading>
+    {children}
     <section className="panel pad stack sample-workbench" aria-labelledby="sample-start">
       <h2 id="sample-start">Start with the parser</h2>
       <p>Read <code>parse_value</code> to see how Tomli recognizes a value. Then follow an import to its declaration in source, or search for a name across the saved files.</p>

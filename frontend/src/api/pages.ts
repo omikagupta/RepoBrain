@@ -20,15 +20,21 @@ let restoring: Promise<void> | undefined
 export function importedSnapshot(id: string) { return imported.find(item => item.snapshot.snapshot_id === id) }
 export function browserLibrary() { return { snapshots: imported, storageIssue } }
 export function refreshBrowserLibrary() {
-  restoring = restoreBrowserSnapshots().then(({ records, invalid }) => {
-    imported = records
-    storageIssue = invalid ? 'Some stored snapshots could not be reopened. Re-import them or clear browser storage.' : null
+  restoring = Promise.all([restoreBrowserSnapshots(), loadSample()]).then(([{ records, invalid }, sample]) => {
+    imported = records.filter(item => item.snapshot.snapshot_id !== sample.snapshot.snapshot_id)
+    storageIssue = invalid || imported.length !== records.length
+      ? 'Some stored snapshots could not be reopened. Re-import them or clear browser storage.' : null
   }).catch(() => {
     storageIssue = 'Browser storage is unavailable. You can still open the Tomli demo.'
   })
   return restoring
 }
 function restoreLibrary() { return restoring ?? refreshBrowserLibrary() }
+
+async function loadSample(): Promise<SnapshotBundle> {
+  const { default: data } = await import('../../pages-data/snapshot.json')
+  return data as SnapshotBundle
+}
 
 async function load(id?: string, signal?: AbortSignal): Promise<SnapshotBundle> {
   if (id && publicDemo) await restoreLibrary()
@@ -38,10 +44,10 @@ async function load(id?: string, signal?: AbortSignal): Promise<SnapshotBundle> 
     const { snapshot, files, analysis } = saved
     return { snapshot, files, ...analysis }
   }
-  const { default: data } = await import('../../pages-data/snapshot.json')
+  const data = await loadSample()
   signal?.throwIfAborted()
   if (id && data.snapshot.snapshot_id !== id) throw new Error('Snapshot is unavailable in the public demo.')
-  return data as SnapshotBundle
+  return data
 }
 
 const policy = 'browser-token-count-v1'

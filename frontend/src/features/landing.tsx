@@ -13,6 +13,8 @@ export function LandingPage({ wordmark }: { wordmark: React.ReactNode }) {
     <header className="product-header"><div className="product-wrap">
       <Link to="/" className="brand" aria-label="RepoBrain home">{wordmark}</Link>
       <nav aria-label="Product">
+        <Link to="/my-repositories">My repositories</Link>
+        <Link to="/help">Help</Link>
         <button type="button" onClick={() => document.getElementById('product-workflow')?.focus()}>How it works</button>
         <Link to="/research">Research</Link>
         <a href={repo} aria-label="View GitHub"><Github size={17} /> GitHub</a>

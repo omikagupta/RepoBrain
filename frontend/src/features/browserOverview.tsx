@@ -1,4 +1,5 @@
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
+import type { ReactNode } from 'react'
 import type { AnalysisDiagnostic, BrowserSnapshot } from '../api/browserAnalysis'
 import { browserGuide } from './browserGuide'
 import { sourceCitation } from './learningPath'
@@ -16,7 +17,8 @@ function DiagnosticList({ id, diagnostics }: { id: string; diagnostics: Analysis
   </li>)}</ul>
 }
 
-export function BrowserOverview({ snapshot }: { snapshot: BrowserSnapshot }) {
+export function BrowserOverview({ snapshot, children }: { snapshot: BrowserSnapshot; children?: ReactNode }) {
+  const [params] = useSearchParams()
   const { snapshot: identity, analysis, bytes, entries, skipped, license } = snapshot
   const id = identity.snapshot_id
   const base = '/snapshots/' + id
@@ -55,6 +57,7 @@ export function BrowserOverview({ snapshot }: { snapshot: BrowserSnapshot }) {
         <details><summary>Read license notice</summary><pre className="wrap">{license.text}</pre></details>
       </details>
     </section>
+    {children}
     <section className="panel pad stack" aria-labelledby="browser-guide">
       <h2 id="browser-guide">Understand this repository</h2>
       <p>Use the retained source to see what these files declare and how the analyzer matched connections between them.</p>
@@ -88,7 +91,7 @@ export function BrowserOverview({ snapshot }: { snapshot: BrowserSnapshot }) {
             {file.incoming > 0 && <>{file.incoming} other saved {file.incoming === 1 ? 'file points' : 'files point'} to it.</>}</p>
         </li>)}</ul>
       </details>}
-      <details>
+      <details open={params.get('details') === 'diagnostics' || undefined}>
         <summary>How connections were found</summary>
         <p>The graph shows declarations and supported static imports or includes matched within saved files. Runtime calls and build configuration are outside this view.</p>
         <p>{diagnosticTotal} diagnostics. Showing up to {shownDiagnostics}.</p>

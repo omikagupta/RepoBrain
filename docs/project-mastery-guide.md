@@ -247,6 +247,21 @@ establishes about the saved files.
 
 ## Browser import and analysis
 
+The public site opens at Home. Explore repositories uses `/import`, My
+repositories uses `/my-repositories`, and Help uses `/help`. Both the importer
+and saved library use `GitHubImportPage` in
+`frontend/src/features/githubImport.tsx`.
+
+After import, the repository overview links to Learn and Analyse under
+`/snapshots/:id/`. `PublicLearn` and `PublicAnalyse` in
+`frontend/src/features/publicModes.tsx` read the same snapshot. Learn uses
+`browserGuide` for a suggested reading order and sends the path and line to
+Source Explorer. The optional `mode=learn` parameter keeps Learn selected
+while reading. Analyse links to the existing source, graph and search views,
+and opens import diagnostics through `overview?details=diagnostics`.
+Mode changes use normal links, so browser history and refresh preserve the
+snapshot and mode without fetching or parsing the repository again.
+
 1. Open **Explore a GitHub repository**. GitHubImportPage in
    frontend/src/features/githubImport.tsx calls importGitHub in
    frontend/src/api/githubImport.ts. Anonymous GitHub GET requests resolve a

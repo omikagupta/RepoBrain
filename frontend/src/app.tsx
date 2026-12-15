@@ -15,10 +15,11 @@ import { WorkspacePage } from './features/workspace'
 import { SourcePage } from './features/source'
 import { ResearchPage } from './features/research'
 import { useDemo } from './features/demo'
-import { importedSnapshot, publicDemo } from './api/pages'
+import { publicDemo } from './api/pages'
 import { GitHubImportPage } from './features/githubImport'
 import { LandingPage } from './features/landing'
 import { SampleOverview } from './features/sampleWorkspace'
+import { ModeChoices, PublicAnalyse, PublicHelp, PublicLearn, PublicModeNavigation } from './features/publicModes'
 import { useWorkbenchTheme } from './features/workbenchTheme'
 import { ProjectsPage } from './features/projects'
 import { Understander } from './features/understanding'
@@ -60,8 +61,10 @@ function Shell({ snapshot, id, children }: { snapshot?: Snapshot; id?: string; c
   const choices = snapshot ? [snapshot, ...options] : options
   const section = items.find((item) => location.pathname.endsWith('/' + item.key))?.label ?? ({
     '/': 'Project dashboard', '/projects': 'Projects', '/conversations': 'Conversation library',
+    '/import': 'Explore repositories', '/my-repositories': 'My repositories', '/help': 'Help',
+    ['/snapshots/' + id + '/learn']: 'Learn', ['/snapshots/' + id + '/analyse']: 'Analyse',
   }[location.pathname] ?? 'Repository workspace')
-  const repositoryRoute = hosted ? '/' : '/repositories'
+  const repositoryRoute = publicDemo ? '/my-repositories' : hosted ? '/' : '/repositories'
   return <div className={'shell' + (publicDemo ? ' public-workbench' : '')} data-theme={theme} data-collapsed={collapsed}>
     <a href="#workspace-main" className="skip" onClick={event => {
       event.preventDefault()
@@ -92,7 +95,11 @@ function Shell({ snapshot, id, children }: { snapshot?: Snapshot; id?: string; c
           <NavLink to="/projects" aria-label="Projects"><GitFork size={17} /><span>Projects</span></NavLink>
           <NavLink to="/conversations" aria-label="Conversation library"><BookOpen size={17} /><span>Conversation library</span></NavLink>
         </>}
-        {publicDemo && <NavLink to="/import" aria-label="Import a GitHub repository"><GitFork size={17} /><span>Import a GitHub repository</span></NavLink>}
+        {publicDemo && <>
+          <NavLink to="/import" aria-label="Import a GitHub repository"><GitFork size={17} /><span>Import a GitHub repository</span></NavLink>
+          <NavLink to="/my-repositories" aria-label="My repositories"><BookOpen size={17} /><span>My repositories</span></NavLink>
+          <NavLink to="/help" aria-label="Help"><BookOpen size={17} /><span>Help</span></NavLink>
+        </>}
         {id && <div className="nav-section">EXPLORE SNAPSHOT</div>}
         {id && items.filter(({ key }) => key !== 'research' && (key !== 'answers' || (!demo.readOnly && !snapshot?.source_digest))
           && (!['understanding', 'learning'].includes(key) || !demo.readOnly)).map(({ key, label, icon: Icon }) => {
@@ -110,6 +117,7 @@ function Shell({ snapshot, id, children }: { snapshot?: Snapshot; id?: string; c
       </header>
       <main id="workspace-main" className="main" tabIndex={-1}>
         {publicDemo && <p className="notice public-workbench-note">Public interactive demo · Search, source and graphs run in this browser. <a href={import.meta.env.BASE_URL + 'TOMLI-LICENSE.txt'}>Tomli license</a></p>}
+        {publicDemo && id && snapshot && <PublicModeNavigation id={id} />}
         {children}
       </main>
     </div>
@@ -135,17 +143,22 @@ function SnapshotRoute() {
   if (!approved) return <Shell>{demo.loading ? <Busy>Loading snapshots</Busy> : demo.error
     ? <ErrorNotice error={demo.error} />
     : <Empty>This snapshot is not available in the demo. If browser storage was cleared, import it again.</Empty>}</Shell>
-  if (page !== 'repository' && !items.some((item) => item.key === page)) return <Navigate replace to={'/snapshots/' + snapshotId + '/overview'} />
+  const modePage = publicDemo && (page === 'learn' || page === 'analyse')
+  // The Pages manifest lists its bundled sample first, followed by browser imports.
+  const shippedSample = publicDemo && demo.snapshots[0]?.snapshot_id === snapshotId
+  if (!modePage && page !== 'repository' && !items.some((item) => item.key === page)) return <Navigate replace to={'/snapshots/' + snapshotId + '/overview'} />
+  const choices = publicDemo ? <ModeChoices id={snapshotId} /> : undefined
   return <Shell snapshot={record} id={snapshotId}>
     {snapshot.isError && <ErrorNotice error={snapshot.error} />}
     {snapshot.isPending && <Busy>Loading snapshot</Busy>}
     {record && (record.state === 'pending' || record.state === 'running') && <div className="notice polling"><Activity size={16} /> Ingestion is {record.state}. <button className="quiet" onClick={snapshot.refresh}>Refresh status</button></div>}
     {page === 'repository' && <RepositoryPage key={snapshotId} id={snapshotId} snapshot={record} />}
     {page === 'research' && <ResearchPage />}
-    {record && page === 'overview' && (publicDemo && !importedSnapshot(snapshotId)
-      ? <SampleOverview /> : <Overview key={snapshotId} snapshot={record} />)}
+    {record && page === 'overview' && (shippedSample
+      ? <SampleOverview>{choices}</SampleOverview> : <Overview key={snapshotId} snapshot={record}>{choices}</Overview>)}
     {record && !['overview', 'repository', 'research'].includes(page) && (record.state !== 'completed'
       ? <Empty>Ingestion must complete before opening this workspace.</Empty>
+      : modePage ? page === 'learn' ? <PublicLearn snapshot={record} shippedSample={shippedSample} /> : <PublicAnalyse snapshot={record} />
       : page === 'understanding' ? demo.readOnly ? <Empty>Project Understander is unavailable in this demo.</Empty> : <Understander key={snapshotId} id={snapshotId} canGenerate={canGenerate} />
       : page === 'learning' ? demo.readOnly || publicDemo ? <Empty>Learning is unavailable in this demo.</Empty> : <Learning key={snapshotId} id={snapshotId} canGenerate={canGenerate} />
       : page === 'search' ? <SearchPage key={snapshotId} id={snapshotId} canDraft={canGenerate} /> : page === 'source' ? <SourcePage key={snapshotId} id={snapshotId} /> : page === 'answers'
@@ -165,7 +178,9 @@ function Home() {
 export function App() {
   const routes = <Routes><Route path="/" element={publicDemo ? <LandingPage wordmark={wordmark} /> : <Home />} />
     {publicDemo && <Route path="/workbench" element={<Home />} />}
-    {publicDemo && <Route path="/import" element={<Shell><GitHubImportPage /></Shell>} />}
+    {publicDemo && <Route path="/import" element={<Shell><GitHubImportPage key="import" /></Shell>} />}
+    {publicDemo && <Route path="/my-repositories" element={<Shell><GitHubImportPage key="library" libraryOnly /></Shell>} />}
+    {publicDemo && <Route path="/help" element={<Shell><PublicHelp /></Shell>} />}
     {!publicDemo && <Route path="/projects" element={<Shell><ProjectsPage /></Shell>} />}
     {!publicDemo && <Route path="/conversations" element={<Shell><SessionLibrary /></Shell>} />}
     <Route path="/repositories" element={<Shell><RepositoryPage /></Shell>} />
