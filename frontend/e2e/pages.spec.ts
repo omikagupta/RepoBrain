@@ -1,10 +1,20 @@
 import { expect, test } from '@playwright/test'
 import { createHash } from 'node:crypto'
 import bundle from '../pages-data/snapshot.json' with { type: 'json' }
+import sampleDocs from '../pages-data/tomli-documentation.json' with { type: 'json' }
 
 test('approved source hashes and exported graph agree with the pinned snapshot', () => {
   expect(bundle.snapshot.repository).toBe('hukkin/tomli')
   expect(bundle.snapshot.commit_sha).toBe('43a86ade8b795c6ef9b4ec53372a607cd1ed426f')
+  expect(sampleDocs.commitSha).toBe(bundle.snapshot.commit_sha)
+  for (const [path, expected] of Object.entries({
+    'README.md': '753d58457234c913ab9bdeac8f232e4d71bb1a02',
+    'pyproject.toml': '224bc72d7ef4a358dae6996d2cc9aa2dec0f7ab7',
+  })) {
+    const file = sampleDocs.files[path as keyof typeof sampleDocs.files]
+    expect(createHash('sha256').update(file.text).digest('hex')).toBe(file.sha256)
+    expect(createHash('sha1').update('blob ' + Buffer.byteLength(file.text) + '\0').update(file.text).digest('hex')).toBe(expected)
+  }
   expect(bundle.nodes).toHaveLength(bundle.summary.node_count)
   expect(bundle.edges).toHaveLength(bundle.summary.edge_count)
   const nodes = new Set(bundle.nodes.map((node) => node.id))
@@ -241,6 +251,7 @@ test.describe('browser GitHub import', () => {
     await learn.focus()
     await page.keyboard.press('Enter')
     await expect(page.getByRole('heading', { name: 'Learn example/python-project' })).toBeVisible()
+    await expect(page.getByText('Not established from available documentation')).toBeVisible()
     const learnUrl = page.url()
     const githubRequests: string[] = []
     page.on('request', request => {
@@ -293,6 +304,106 @@ test.describe('browser GitHub import', () => {
     await page.getByRole('link', { name: 'Open Tomli' }).click()
     await page.getByRole('link', { name: 'Learn this repository' }).click()
     await expect(page.getByRole('heading', { name: 'Learn hukkin/tomli' })).toBeVisible()
+    await expect(page.getByText("A lil' TOML parser", { exact: true }).first()).toBeVisible()
+    await expect(page.getByText('[build-system].build-backend = flit_core.buildapi')).toBeVisible()
+  })
+
+  test('shows bounded pinned documentation as evidence and never activates its links', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    const readme = '# Project\n\nThis project is a tool for reading example files.\n\n' +
+      '## Repository structure\n- `pkg/` — Contains the implementation used in these examples.\n\n' +
+      '<script src="https://example.invalid/script.js"></script>\n[malicious](javascript:document.title="unsafe")'
+    const manifest = '{"dependencies":{"react":"^19"},"devDependencies":{"vite":"^7"}}'
+    const requestPaths: string[] = []
+    await page.route(base + '/git/trees/' + treeSha + '?recursive=1', route => route.fulfill({ json: {
+      truncated: false, tree: [...entries, entry('README.md', readme), entry('package.json', manifest),
+        entry('CONTRIBUTING.md', 'x'.repeat(32769)), entry('docs/extra.md', 'Not on the allowlist')],
+    } }))
+    await page.route(raw + '/README.md', route => route.fulfill({ body: readme }))
+    await page.route(raw + '/package.json', route => route.fulfill({ body: manifest }))
+    page.on('request', request => requestPaths.push(request.url()))
+    await page.getByLabel('Public GitHub repository URL').fill('https://github.com/example/python-project')
+    await page.getByRole('button', { name: 'Import and analyse' }).click()
+    await page.getByRole('link', { name: 'Learn this repository' }).click()
+    await expect(page.getByText('This project is a tool for reading example files.', { exact: true })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'README.md:3' })).toHaveAttribute('href', 'https://github.com/example/python-project/blob/' + sha + '/README.md#L3')
+    await expect(page.getByText('dependencies.react', { exact: true })).toBeVisible()
+    await expect(page.getByText('devDependencies.vite', { exact: true })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'README.md:6' })).toBeVisible()
+    await page.getByText('Read README.md', { exact: true }).click()
+    await expect(page.locator('pre').filter({ hasText: 'javascript:document.title' })).toBeVisible()
+    await expect(page.locator('a[href^="javascript:"], script[src*="example.invalid"]')).toHaveCount(0)
+    expect(requestPaths).toContain(raw + '/README.md')
+    expect(requestPaths.filter(url => /CONTRIBUTING|extra\.md|example\.invalid/.test(url))).toEqual([])
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+    await page.getByRole('navigation', { name: 'Repository modes' }).getByRole('link', { name: 'Analyse' }).click()
+    await page.reload()
+    await page.getByRole('navigation', { name: 'Repository modes' }).getByRole('link', { name: 'Learn' }).click()
+    await expect(page.getByText('dependencies.react', { exact: true })).toBeVisible()
+  })
+
+  test('retains a malformed manifest without treating partial values as framework evidence', async ({ page }) => {
+    const manifest = '{"dependencies":{"react":"^19"'
+    await page.route(base + '/git/trees/' + treeSha + '?recursive=1', route => route.fulfill({ json: {
+      truncated: false, tree: [...entries, entry('package.json', manifest)],
+    } }))
+    await page.route(raw + '/package.json', route => route.fulfill({ body: manifest }))
+    await page.getByLabel('Public GitHub repository URL').fill('https://github.com/example/python-project')
+    await page.getByRole('button', { name: 'Import and analyse' }).click()
+    await page.getByRole('link', { name: 'Learn this repository' }).click()
+    await expect(page.getByText('No supported framework or build-tool declarations were identified')).toBeVisible()
+    await page.getByText('Read package.json', { exact: true }).click()
+    await expect(page.locator('pre').filter({ hasText: 'react' })).toBeVisible()
+  })
+
+  for (const cancel of [false, true]) {
+    test(cancel ? 'cancels while reading pinned documentation' : 'rejects documentation bytes from a different version', async ({ page }) => {
+      await page.route(base + '/git/trees/' + treeSha + '?recursive=1', route => route.fulfill({ json: {
+        truncated: false, tree: [...entries, entry('README.md', 'Original documentation')],
+      } }))
+      await page.route(raw + '/README.md', route => cancel ? undefined : route.fulfill({ body: 'Different document!!!' }))
+      await page.getByLabel('Public GitHub repository URL').fill('https://github.com/example/python-project')
+      await page.getByRole('button', { name: 'Import and analyse' }).click()
+      if (cancel) {
+        await expect(page.getByText(/Reading pinned documentation/)).toBeVisible()
+        await page.getByRole('button', { name: 'Cancel import' }).click()
+      } else {
+        await expect(page.getByText('Documentation did not match the pinned Git tree.')).toBeVisible()
+      }
+      await expect(page.getByText('No saved imports yet.')).toBeVisible()
+    })
+  }
+
+  test('opens a pre-documentation saved snapshot with a safe re-import path', async ({ page }) => {
+    await page.getByLabel('Public GitHub repository URL').fill('https://github.com/example/python-project')
+    await page.getByRole('button', { name: 'Import and analyse' }).click()
+    await page.getByRole('link', { name: 'Learn this repository' }).click()
+    await page.evaluate(() => new Promise<void>((resolve, reject) => {
+      const open = indexedDB.open('repobrain-browser', 1)
+      open.onerror = () => reject(open.error)
+      open.onsuccess = () => {
+        const db = open.result
+        const transaction = db.transaction('snapshots', 'readwrite')
+        transaction.oncomplete = () => { db.close(); resolve() }
+        transaction.onabort = () => { db.close(); reject(transaction.error) }
+        const cursor = transaction.objectStore('snapshots').openCursor()
+        cursor.onsuccess = () => {
+          const entry = cursor.result
+          if (!entry) { transaction.abort(); return }
+          const record = entry.value
+          delete record.documentation
+          entry.update(record)
+        }
+      }
+    }))
+    await page.reload()
+    await expect(page.getByRole('link', { name: 'Import this repository again' })).toBeVisible()
+    await page.getByRole('link', { name: 'peer.py:2' }).click()
+    await expect(page.getByRole('region', { name: 'Evidence inspector' })).toContainText('class Worker:')
+    await page.goBack()
+    await page.getByRole('link', { name: 'Import this repository again' }).click()
+    await expect(page.getByLabel('Public GitHub repository URL')).toHaveValue('https://github.com/example/python-project')
+    await expect(page.getByLabel('Branch, tag or commit (optional)')).toHaveValue(sha)
   })
 
   for (const direction of ['incoming', 'outgoing'] as const) {

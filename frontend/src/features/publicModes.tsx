@@ -2,6 +2,9 @@ import { ArrowRight, BookOpen, FileCode2, Network, Search } from 'lucide-react'
 import { Link, useLocation } from 'react-router-dom'
 import { importedSnapshot } from '../api/pages'
 import type { Snapshot } from '../api/contracts'
+import { documentationEvidence, orderedDocuments, validProjectDocuments, type ProjectDocuments } from '../api/projectDocuments'
+import { useQuery } from '@tanstack/react-query'
+import { pinnedLink } from '../api/validation'
 import { Busy, Empty, ErrorNotice, Heading } from '../ui'
 import { browserGuide } from './browserGuide'
 import { sourceCitation } from './learningPath'
@@ -42,16 +45,56 @@ function learnSource(id: string, path: string, line = 1) {
 
 interface ReadingFile { path: string; line: number; reason: string }
 
-function ReadingPlan({ snapshot, files, coverage, reading }: {
-  snapshot: Snapshot; files: string[]; coverage: string; reading: ReadingFile[]
+function DocumentLink({ snapshot, path, line }: { snapshot: Snapshot; path: string; line?: number }) {
+  const url = 'https://github.com/' + snapshot.repository + '/blob/' + snapshot.commit_sha + '/' +
+    path.split('/').map(encodeURIComponent).join('/') + (line ? '#L' + line : '')
+  const href = pinnedLink(snapshot, path, line ?? null, line ?? null, url)
+  return href ? <a href={href} target="_blank" rel="noopener noreferrer"><code>{path}{line ? ':' + line : ''}</code></a> : <code>{path}</code>
+}
+
+function ReadingPlan({ snapshot, files, coverage, reading, documentation }: {
+  snapshot: Snapshot; files: string[]; coverage: string; reading: ReadingFile[]; documentation?: ProjectDocuments
 }) {
   const id = snapshot.snapshot_id
+  const evidence = documentationEvidence(documentation, files)
   return <div className="page-stack">
     <Heading eyebrow="Learn mode" title={'Learn ' + snapshot.repository}>Get oriented in the saved source and decide what to read next.</Heading>
     <section className="panel pad stack">
-      <h2>What this snapshot contains</h2>
-      <p>{files.length} saved {files.length === 1 ? 'file' : 'files'} · {coverage} · <code>{snapshot.commit_sha.slice(0, 12)}</code></p>
-      <p>This is a retained subset of the repository. File names, source lines and static matches provide reading clues. Project purpose, folder responsibilities, setup steps and runtime behavior need separate evidence.</p>
+      <h2>Project overview</h2>
+      {evidence.purpose ? <div className="stack">
+        <p><strong>From the README</strong></p>
+        <blockquote>{evidence.purpose.text}</blockquote>
+        <DocumentLink snapshot={snapshot} path={evidence.purpose.path} line={evidence.purpose.line} />
+      </div> : <p>Not established from available documentation.{evidence.readme && <> Read the pinned <DocumentLink snapshot={snapshot} path={evidence.readme} />.</>}</p>}
+      <p>{files.length} saved source {files.length === 1 ? 'file' : 'files'} · <code>{snapshot.commit_sha.slice(0, 12)}</code></p>
+      <p>This is a retained subset of the repository. Setup steps and runtime behavior require separate evidence.</p>
+      {!documentation && <p>Documentation was not included in this saved snapshot. <Link to={'/import?' + new URLSearchParams({
+        repository: 'https://github.com/' + snapshot.repository, ref: snapshot.commit_sha,
+      })}>Import this repository again</Link> to look for documentation at this commit.</p>}
+      {orderedDocuments(documentation).map(([path, file]) => <details key={path}>
+        <summary>Read {path}</summary>
+        <p><DocumentLink snapshot={snapshot} path={path} /></p>
+        <pre className="project-document-text">{file.text}</pre>
+      </details>)}
+    </section>
+    <section className="panel pad stack">
+      <h2>Technologies</h2>
+      <p><strong>Languages in retained source</strong> {coverage}</p>
+      {evidence.technologies.length ? <ul className="browser-guide-files">
+        {evidence.technologies.map(item => <li key={item.path + ':' + item.declaration}>
+          <strong>{item.name}</strong> · <code>{item.declaration}</code> · <DocumentLink snapshot={snapshot} path={item.path} line={item.line} />
+        </li>)}
+      </ul> : <p>No supported framework or build-tool declarations were identified in the saved manifests.</p>}
+      <p>Manifest declarations show what the project lists. Runtime use requires separate evidence.</p>
+    </section>
+    <section className="panel pad stack">
+      <h2>Repository structure</h2>
+      <p>Top-level folders observed in saved source.</p>
+      {evidence.folders.length ? <ul className="browser-guide-steps">{evidence.folders.map(folder => <li key={folder.name}>
+        <strong>{folder.name}/</strong> · <Link to={learnSource(id, folder.path)}><code>{folder.path}</code></Link>
+        {folder.description ? <p>README description: {folder.description.text} · <DocumentLink snapshot={snapshot} path={folder.description.path} line={folder.description.line} /></p>
+          : <p>No matching folder description in the saved README.</p>}
+      </li>)}</ul> : <p>The retained source files are at the repository root.</p>}
       <details><summary>Browse saved files</summary><ul className="browser-guide-files">
         {files.map(path => <li key={path}><Link to={learnSource(id, path)}><code>{path}</code></Link></li>)}
       </ul></details>
@@ -70,9 +113,14 @@ function ReadingPlan({ snapshot, files, coverage, reading }: {
 
 function SampleLearning({ snapshot }: { snapshot: Snapshot }) {
   const sample = useSample()
-  if (sample.isPending) return <Busy>Loading the sample reading plan</Busy>
+  const documentation = useQuery({ queryKey: ['shipped-documentation', snapshot.commit_sha], staleTime: Infinity, queryFn: async () => {
+    const { default: data } = await import('../../pages-data/tomli-documentation.json')
+    if (!validProjectDocuments(data, snapshot.commit_sha)) throw new Error('The sample documentation does not match this commit.')
+    return data
+  } })
+  if (sample.isPending || documentation.isPending) return <Busy>Loading the sample reading plan</Busy>
   if (sample.isError) return <ErrorNotice error={sample.error} />
-  return <ReadingPlan snapshot={snapshot} files={sample.data.files} coverage="Python" reading={[{
+  return <ReadingPlan snapshot={snapshot} files={sample.data.files} documentation={documentation.data} coverage="Python" reading={[{
     path: sample.data.parser.path, line: sample.data.line, reason: 'This excerpt shows the saved parse_value declaration.',
   }]} />
 }
@@ -83,6 +131,7 @@ export function PublicLearn({ snapshot, shippedSample }: { snapshot: Snapshot; s
   if (!imported) return <Empty>This snapshot is no longer available. Reopen it from My repositories or import it again.</Empty>
   const guide = browserGuide(imported)
   return <ReadingPlan snapshot={snapshot} files={Object.keys(imported.files).sort()}
+    documentation={imported.documentation}
     coverage={guide.languages.map(([language, count]) => language + ' (' + count + ')').join(', ')}
     reading={guide.suggestions.map(file => ({
       ...file, reason: file.reason + (file.outgoing ? ' It points to ' + file.outgoing + ' other saved ' + (file.outgoing === 1 ? 'file.' : 'files.') :

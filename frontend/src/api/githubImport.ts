@@ -1,5 +1,6 @@
 import { sourceLanguage } from './browserAnalysis'
 import type { Identity } from './contracts'
+import { documentLimits, documentPriority, type ProjectDocuments } from './projectDocuments'
 
 export const importLimits = { entries: 10_000, files: 40, fileBytes: 128 * 1024, totalBytes: 2 * 1024 * 1024 }
 const shaPattern = /^[a-f0-9]{40}$/
@@ -12,6 +13,7 @@ const missingMessages = {
   license: 'GitHub could not find a license at the selected commit. Choose a commit with a supported license, or try Tomli.',
   licenseClassification: 'GitHub could not recognize the license at the selected commit. Choose a commit with a supported license, or try Tomli.',
   source: 'GitHub could not load a source file at the selected commit. Try importing again or choose a different ref.',
+  documentation: 'GitHub could not load documentation at the selected commit. Try importing again.',
 } as const
 type RequestStage = keyof typeof missingMessages
 const connectionMessage = 'GitHub could not be reached. Check your connection and retry, or use the direct repository URL if it redirected.'
@@ -23,6 +25,7 @@ export interface ImportedSnapshot {
   skipped: Record<string, number>
   entries: number
   bytes: number
+  documentation?: ProjectDocuments
 }
 
 function fail(message: string): never { throw new Error(message) }
@@ -180,6 +183,7 @@ export async function importGitHub(url: string, ref: string, signal: AbortSignal
     if (entry.type === 'tree') continue
     if (entry.mode === '120000' || entry.type === 'commit' || entry.mode === '160000') { skip('Symlinks and submodules'); continue }
     const path = String(entry.path)
+    if (documentPriority(path) >= 0) continue
     if (entry.type !== 'blob' || !['100644', '100755'].includes(String(entry.mode)) || !sourceLanguage(path)) { skip('Unsupported files'); continue }
     const size = entry.size
     if (typeof size !== 'number' || !Number.isSafeInteger(size) || size < 0 || size > importLimits.fileBytes) { skip('File size limit'); continue }
@@ -205,6 +209,39 @@ export async function importGitHub(url: string, ref: string, signal: AbortSignal
     }
     fail('This commit has no supported source files. Choose a repository with Python, JavaScript, TypeScript, Java, C or C++ source, or try Tomli.')
   }
+  const documentation: ProjectDocuments = { commitSha: sha, files: Object.create(null) }
+  let documentBytes = 0
+  let documentAttempts = 0
+  const candidates = entries.filter(entry => entry.type === 'blob' && ['100644', '100755'].includes(String(entry.mode)) &&
+    documentPriority(String(entry.path)) >= 0)
+  // The source pass already sorted paths. Stable sort keeps that order within each priority.
+  candidates.sort((a, b) => documentPriority(String(a.path)) - documentPriority(String(b.path)))
+  for (const entry of candidates) {
+    signal.throwIfAborted()
+    const path = String(entry.path)
+    const size = entry.size
+    if (typeof size !== 'number' || !Number.isSafeInteger(size) || size < 0 || size > documentLimits.fileBytes) {
+      skip('Documentation file size limit'); continue
+    }
+    if (documentAttempts >= documentLimits.files || documentBytes + size > documentLimits.totalBytes) {
+      skip('Documentation import budget'); continue
+    }
+    if (typeof entry.sha !== 'string' || !shaPattern.test(entry.sha)) fail('GitHub returned an invalid documentation identifier.')
+    documentAttempts++
+    documentBytes += size
+    progress('Reading pinned documentation · ' + documentAttempts + ' of up to ' + documentLimits.files)
+    const body = await read('https://raw.githubusercontent.com/' + canonical + '/' + sha + '/' + path.split('/').map(encodeURIComponent).join('/'),
+      documentLimits.fileBytes, signal, 'documentation')
+    if (body.length !== size || await gitBlobHash(body) !== entry.sha) fail('Documentation did not match the pinned Git tree.')
+    let text: string
+    try { text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(body) } catch { skip('Non-UTF-8 documentation'); continue }
+    // eslint-disable-next-line no-control-regex
+    if (/[\x00-\x08\x0b\x0e-\x1f\x7f]/.test(text) || text.startsWith('version https://git-lfs.github.com/spec/v1')) {
+      skip('Binary or Git LFS documentation'); continue
+    }
+    documentation.files[path] = { text, sha256: await digest(body, 'SHA-256') }
+  }
+  signal.throwIfAborted()
   return { snapshot: { snapshot_id: crypto.randomUUID(), repository: canonical, commit_sha: sha },
-    files, license: { id: spdx, path: licensePath, text: notice }, skipped, entries: entries.length, bytes }
+    files, license: { id: spdx, path: licensePath, text: notice }, skipped, entries: entries.length, bytes, documentation }
 }

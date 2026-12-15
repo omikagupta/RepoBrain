@@ -262,6 +262,35 @@ and opens import diagnostics through `overview?details=diagnostics`.
 Mode changes use normal links, so browser history and refresh preserve the
 snapshot and mode without fetching or parsing the repository again.
 
+### Documentation-grounded Learn mode
+
+After the pinned license check and source fetch, `importGitHub` in
+`frontend/src/api/githubImport.ts` reads an allowlist of root README and
+CONTRIBUTING files, optional `.github/CONTRIBUTING` files and selected build
+manifests. It requests at most eight documents, each up to 32 KiB and up to
+128 KiB in total. These limits are separate from the source budget.
+Every retained document must match the pinned tree's byte length and Git blob
+SHA-1 before it is hashed for storage. The completed snapshot and documents
+are saved in the same IndexedDB transaction. `restoreBrowserSnapshots`
+checks the documentation commit, paths, sizes and SHA-256. Older snapshots
+remain readable and can be re-imported at the original commit to add docs.
+
+`documentationEvidence` in `frontend/src/api/projectDocuments.ts` extracts a
+short README quotation when a supported introductory pattern matches. It
+recognizes explicitly listed React, Vue, Next.js and Vite dependencies and
+simple flit_core, setuptools and Hatchling build-backend declarations.
+Folder responsibility text requires a matching folder item in a README
+structure section. Missing evidence stays unknown. `ReadingPlan` renders
+documents as inert text with separately constructed pinned GitHub links.
+For Tomli, `pages-data/tomli-documentation.json` bundles the verified README
+and pyproject.toml at the same commit as the prepared source. The Pages
+browser suite checks the Git blob identities and SHA-256 of both files.
+
+**Exercise** — Add a README under an unsupported nested path to a browser
+test fixture. Confirm the importer never requests it. Change the retained
+README bytes while leaving its tree identity intact and confirm the import
+does not publish an incomplete snapshot.
+
 1. Open **Explore a GitHub repository**. GitHubImportPage in
    frontend/src/features/githubImport.tsx calls importGitHub in
    frontend/src/api/githubImport.ts. Anonymous GitHub GET requests resolve a

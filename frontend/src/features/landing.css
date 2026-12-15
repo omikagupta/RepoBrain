@@ -65,3 +65,9 @@
   .product-steps,.product-research { grid-template-columns:1fr; gap:16px; }
   .product-header nav,.product-footer nav { gap:10px; font-size:13px; }
 }
+.project-document-text {
+  max-height: 22rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
