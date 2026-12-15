@@ -267,6 +267,7 @@ test.describe('browser GitHub import', () => {
     await page.getByRole('link', { name: 'My repositories', exact: true }).click()
     page.once('dialog', dialog => dialog.accept())
     await page.getByRole('button', { name: 'Delete example/python-project' }).click()
+    await expect(page.getByText('No saved imports yet.')).toBeVisible()
     await page.reload()
     await expect(page.getByText('No saved imports yet.')).toBeVisible()
     await page.getByRole('link', { name: 'Open Tomli' }).click()
