@@ -33,8 +33,12 @@ export function SourcePage({ id }: { id: string }) {
     queryFn: ({ signal }) => api.source(id, selected, start, null, signal),
     enabled: selected !== '',
   })
+  const learning = publicDemo && params.get('mode') === 'learn'
+  function show(file: string, line?: number) {
+    setParams({ path: file, ...(line ? { line: String(line) } : {}), ...(learning ? { mode: 'learn' } : {}) })
+  }
   function open(file: string) {
-    setParams({ path: file })
+    show(file)
   }
   const data = source.data
   const lastLine = data?.actual_range.end_line
@@ -94,8 +98,8 @@ export function SourcePage({ id }: { id: string }) {
         {!demo.readOnly && save.isSuccess && <p role="status">Bookmark saved to Learning.</p>}
         {!demo.readOnly && save.isError && <ErrorNotice error={save.error} />}
         {(start > 1 || lastLine === start + 199) && <div className="row">
-          {start > 1 && <button type="button" onClick={() => setParams({ path: selected, line: String(Math.max(1, start - 200)) })}>Previous lines</button>}
-          {lastLine === start + 199 && <button type="button" onClick={() => setParams({ path: selected, line: String(lastLine + 1) })}>Next lines</button>}
+          {start > 1 && <button type="button" onClick={() => show(selected, Math.max(1, start - 200))}>Previous lines</button>}
+          {lastLine === start + 199 && <button type="button" onClick={() => show(selected, lastLine + 1)}>Next lines</button>}
         </div>}
       </section>
     </div>

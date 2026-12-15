@@ -1,6 +1,6 @@
 import { ArrowRight, BookOpen, Database, FileCode2, GitBranch, GitFork, Network, Plus, RefreshCw, Search, Sparkles } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import type { FormEvent } from 'react'
+import type { FormEvent, ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from 'react-router-dom'
 import { importedSnapshot } from '../api/pages'
@@ -127,7 +127,7 @@ export function RepositoryPage({ id, snapshot }: { id?: string; snapshot?: Snaps
   </div>
 }
 
-export function Overview({ snapshot }: { snapshot: Snapshot }) {
+export function Overview({ snapshot, children }: { snapshot: Snapshot; children?: ReactNode }) {
   const demo = useDemo()
   const id = snapshot.snapshot_id
   const coverage = importedSnapshot(id)
@@ -135,7 +135,7 @@ export function Overview({ snapshot }: { snapshot: Snapshot }) {
   const graph = useQuery({ queryKey: ['snapshot', id, 'summary'], queryFn: ({ signal }) => api.summary(id, signal), enabled: !coverage && ready.data?.graph_analyzed === true })
   if (coverage) return <div className="page-stack">
     <Heading eyebrow="Repository snapshot" title={snapshot.repository}>Read the source and follow the connections found in this snapshot.</Heading>
-    <BrowserOverview snapshot={coverage} />
+    <BrowserOverview snapshot={coverage}>{children}</BrowserOverview>
   </div>
   const metrics = [
     { title: 'Stored source files', value: snapshot.file_count, icon: FileCode2 },

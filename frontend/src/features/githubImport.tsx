@@ -15,7 +15,7 @@ async function snapshotId(key: string) {
   return [hash.slice(0, 8), hash.slice(8, 12), '8' + hash.slice(13, 16), '8' + hash.slice(17, 20), hash.slice(20, 32)].join('-')
 }
 
-export function GitHubImportPage() {
+export function GitHubImportPage({ libraryOnly = false }: { libraryOnly?: boolean }) {
   const cache = useQueryClient()
   const navigate = useNavigate()
   const operation = useRef<AbortController | null>(null)
@@ -79,7 +79,10 @@ export function GitHubImportPage() {
   }
 
   return <div className="page-stack">
-    <Heading eyebrow="Browser workspace" title="Explore a GitHub repository">Import and analyse a small public Python, JavaScript, TypeScript, Java, C or C++ repository. Then read the files, find code, or see how modules connect.</Heading>
+    <Heading eyebrow="Browser workspace" title={libraryOnly ? 'My repositories' : 'Explore a GitHub repository'}>{libraryOnly
+      ? 'Reopen or remove repositories saved on this device.'
+      : 'Import a small public Python, JavaScript, TypeScript, Java, C or C++ repository, then choose Learn or Analyse.'}</Heading>
+    {libraryOnly ? <Link className="button primary self-start" to="/import">Explore repositories</Link> :
     <form className="panel pad stack" onSubmit={(event) => { event.preventDefault(); void run() }}>
       <label className="field">Public GitHub repository URL<input required type="url" maxLength={200} value={url} disabled={!!progress || removing}
         placeholder="https://github.com/owner/repository" onChange={(event) => setUrl(event.target.value)} /></label>
@@ -92,7 +95,7 @@ export function GitHubImportPage() {
           setProgress('Cancelling import')
         }}>Cancel import</button>}
       </div>
-    </form>
+    </form>}
     {progress && <Busy>{progress}</Busy>}
     {error && <ErrorNotice error={error} />}
     {notice && <p role="status">{notice}</p>}
@@ -104,11 +107,11 @@ export function GitHubImportPage() {
       {!loading && !snapshots.length && <p>No saved imports yet.</p>}
       {snapshots.map(item => <div key={item.key} className="row">
         <Link to={'/snapshots/' + item.snapshot.snapshot_id + '/overview'}>{item.snapshot.repository} · <code>{item.snapshot.commit_sha.slice(0, 10)}</code></Link>
-        <button type="button" disabled={!!progress || removing} onClick={() => {
+        {!libraryOnly && <button type="button" disabled={!!progress || removing} onClick={() => {
           setUrl('https://github.com/' + item.snapshot.repository)
           setRevision(item.snapshot.commit_sha)
           setNotice('Repository and commit loaded. Select Import and analyse to run it again.')
-        }}>Re-import</button>
+        }}>Re-import</button>}
         <button type="button" disabled={!!progress || removing} aria-label={'Delete ' + item.snapshot.repository} onClick={() => { void remove(item.key) }}>Delete</button>
       </div>)}
       <div className="row"><button type="button" disabled={loading || !!progress || removing || (!snapshots.length && !storageIssue)} onClick={() => { void remove() }}>Clear browser storage</button>

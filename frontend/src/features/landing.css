@@ -53,8 +53,14 @@
 .public-workbench-note { font-size:12px; }
 .sample-workbench h2 { font-size:clamp(20px,3vw,26px); font-weight:700; letter-spacing:-.025em; }
 .sample-workbench .row { flex-wrap:wrap; }
+.mode-switch { display:flex; gap:6px; flex-wrap:wrap; margin-block:10px 18px; }
+.mode-switch a { display:inline-flex; align-items:center; gap:7px; padding:7px 13px; min-height:38px; border:1px solid var(--border); border-radius:5px; }
+.mode-switch a[aria-current] { color:var(--accent); background:var(--accent-bg); font-weight:700; }
+.mode-choices { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
+.mode-choices h2 { font-size:20px; }
 @media (max-width:900px) { .product-hero { grid-template-columns:1fr; } }
 @media (max-width:640px) {
+  .mode-choices { grid-template-columns:1fr; }
   .product-wrap { width:calc(100% - 32px); }
   .product-steps,.product-research { grid-template-columns:1fr; gap:16px; }
   .product-header nav,.product-footer nav { gap:10px; font-size:13px; }
