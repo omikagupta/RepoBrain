@@ -84,3 +84,5 @@
 .learn-options a[aria-current] { color: var(--accent); font-weight: 700; }
 .learn-structure :is(h2, h3):focus { outline: 2px solid var(--accent); outline-offset: 3px; }
 @media (max-width: 800px) { .learn-structure { grid-template-columns: minmax(0, 1fr); } }
+.learn-roadmap { overflow-wrap: anywhere; }
+.learn-roadmap input[type="checkbox"] { width: 1.2rem; height: 1.2rem; accent-color: var(--accent); }

@@ -5,21 +5,42 @@ import { sourceLines, uuidPattern, validRepository } from './validation'
 
 const databaseName = 'repobrain-browser'
 const storeName = 'snapshots'
+const progressStore = 'learning-progress'
+export const browserDatabaseVersion = 2
 export const savedSnapshotLimit = 5
 
+let pendingOpen = Promise.resolve()
+let upgradeBlocked = false
+const blockedUpgrade = () => new Error('Close other RepoBrain tabs and try again.')
+
 function open(): Promise<IDBDatabase> {
+  // Serialize open requests so a blocked upgrade also rejects callers queued behind it.
+  const result = pendingOpen.then(openDatabase)
+  pendingOpen = result.then(() => undefined, () => undefined)
+  return result
+}
+
+function openDatabase(): Promise<IDBDatabase> {
+  if (upgradeBlocked) return Promise.reject(blockedUpgrade())
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open(databaseName, 1)
-    request.onupgradeneeded = () => request.result.createObjectStore(storeName, { keyPath: 'key' })
-    request.onerror = () => reject(request.error)
+    const request = indexedDB.open(databaseName, browserDatabaseVersion)
+    request.onupgradeneeded = ({ oldVersion }) => {
+      if (oldVersion === 0) request.result.createObjectStore(storeName, { keyPath: 'key' })
+      request.result.createObjectStore(progressStore)
+    }
     let blocked = false
+    request.onerror = () => {
+      if (blocked) upgradeBlocked = false
+      reject(request.error)
+    }
     request.onblocked = () => {
       blocked = true
-      reject(new Error('Close other RepoBrain tabs and try again.'))
+      upgradeBlocked = true
+      reject(blockedUpgrade())
     }
     request.onsuccess = () => {
       const db = request.result
-      if (blocked) { db.close(); return }
+      if (blocked) { upgradeBlocked = false; db.close(); return }
       db.onversionchange = () => db.close()
       resolve(db)
     }
@@ -171,11 +192,70 @@ export async function saveBrowserSnapshot(snapshot: BrowserSnapshot, signal: Abo
 export async function removeBrowserSnapshot(key?: string) {
   const db = await open()
   try {
-    const transaction = db.transaction(storeName, 'readwrite')
+    const transaction = db.transaction([storeName, progressStore], 'readwrite')
     const finished = complete(transaction)
     const store = transaction.objectStore(storeName)
-    if (key === undefined) store.clear()
-    else store.delete(key)
+    const progress = transaction.objectStore(progressStore)
+    if (key === undefined) {
+      store.clear()
+      progress.delete(IDBKeyRange.bound('import:', 'import;', false, true))
+    } else {
+      store.delete(key)
+      progress.delete('import:' + key)
+    }
     await finished
+  } finally { db.close() }
+}
+
+export type RoadmapIdentity = { snapshotId: string; importKey?: string; repository: string; commit: string }
+const roadmapKey = (identity: RoadmapIdentity) => identity.importKey
+  ? 'import:' + identity.importKey : 'sample:' + identity.repository + ':' + identity.commit
+
+function storedRoadmapProgress(value: unknown, snapshotId: string): string[] {
+  if (!value || typeof value !== 'object' || !('snapshotId' in value) || value.snapshotId !== snapshotId ||
+    !('completed' in value) || !Array.isArray(value.completed) || value.completed.length > 8) return []
+  return [...new Set(value.completed.filter((id): id is string => typeof id === 'string' && id.length <= 540))]
+}
+
+export function validRoadmapProgress(value: unknown, snapshotId: string, stepIds: string[]): string[] {
+  return storedRoadmapProgress(value, snapshotId).filter(id => stepIds.includes(id))
+}
+
+export async function browserRoadmapProgress(identity: RoadmapIdentity, stepIds: string[],
+  change?: { step: string; completed: boolean } | 'reset') {
+  const db = await open()
+  try {
+    const stores = identity.importKey ? [storeName, progressStore] : [progressStore]
+    const transaction = db.transaction(stores, change ? 'readwrite' : 'readonly')
+    const finished = complete(transaction)
+    const progress = transaction.objectStore(progressStore)
+    const key = roadmapKey(identity)
+    let result: string[] = []
+    let unavailable = false
+    const read = () => {
+      const request = progress.get(key)
+      request.onsuccess = () => {
+        result = validRoadmapProgress(request.result, identity.snapshotId, stepIds)
+        if (change === 'reset') { progress.delete(key); result = [] }
+        else if (change && stepIds.includes(change.step)) {
+          const hidden = storedRoadmapProgress(request.result, identity.snapshotId).filter(id => !stepIds.includes(id))
+          result = result.filter(id => id !== change.step)
+          if (change.completed) result.push(change.step)
+          const completed = [...result, ...hidden].slice(0, 8)
+          if (completed.length) progress.put({ snapshotId: identity.snapshotId, completed }, key)
+          else progress.delete(key)
+        }
+      }
+    }
+    if (identity.importKey) {
+      const snapshot = transaction.objectStore(storeName).get(identity.importKey)
+      snapshot.onsuccess = () => {
+        if (snapshot.result?.snapshot?.snapshot_id === identity.snapshotId) read()
+        else unavailable = true
+      }
+    } else read()
+    await finished
+    if (unavailable) throw new Error('This saved snapshot is unavailable.')
+    return result
   } finally { db.close() }
 }

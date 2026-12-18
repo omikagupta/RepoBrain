@@ -57,7 +57,7 @@ export function LearnStructure({ id, files, recommended, descriptions, documentL
 
   return <div className="learn-structure">
     <section className="panel pad stack" aria-labelledby="learn-structure-title">
-      <h2 id="learn-structure-title">Repository structure</h2>
+      <h2 id="learn-structure-title" tabIndex={-1}>Repository structure</h2>
       {unavailable && <p className="notice" role="status">The requested {unavailable} is unavailable in this saved snapshot. Choose from the retained files and folders below.</p>}
       <p>Browse the folders and files retained at this commit. The rest of the repository may contain other files.</p>
       {view.folder && <nav className="row" aria-label="Folder navigation">
