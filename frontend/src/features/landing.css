@@ -86,3 +86,4 @@
 @media (max-width: 800px) { .learn-structure { grid-template-columns: minmax(0, 1fr); } }
 .learn-roadmap { overflow-wrap: anywhere; }
 .learn-roadmap input[type="checkbox"] { width: 1.2rem; height: 1.2rem; accent-color: var(--accent); }
+.guidance-excerpt { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }

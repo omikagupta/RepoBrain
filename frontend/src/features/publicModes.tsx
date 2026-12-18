@@ -5,7 +5,6 @@ import { importedSnapshot } from '../api/pages'
 import type { Snapshot } from '../api/contracts'
 import { documentationEvidence, documentationWarnings, documentHashMatches, orderedDocuments, validProjectDocuments, type ProjectDocuments } from '../api/projectDocuments'
 import { useQuery } from '@tanstack/react-query'
-import { pinnedLink } from '../api/validation'
 import { Busy, Empty, ErrorNotice, Heading } from '../ui'
 import { browserGuide } from './browserGuide'
 import { sourceCitation } from './learningPath'
@@ -13,6 +12,7 @@ import { useSample } from './sampleWorkspace'
 import { learnFileUrl } from './learnStructure'
 import { LearnStructure } from './learnStructureView'
 import { BrowserRoadmap } from './browserRoadmap'
+import { DocumentLink, GettingStarted } from './gettingStarted'
 
 export function PublicModeNavigation({ id }: { id: string }) {
   const { pathname, search } = useLocation()
@@ -49,22 +49,15 @@ function learnSource(id: string, path: string, line = 1) {
 
 interface ReadingFile { path: string; line: number; reason: string }
 
-function DocumentLink({ snapshot, path, line }: { snapshot: Snapshot; path: string; line?: number }) {
-  const url = 'https://github.com/' + snapshot.repository + '/blob/' + snapshot.commit_sha + '/' +
-    path.split('/').map(encodeURIComponent).join('/') + (line ? '#L' + line : '')
-  const href = pinnedLink(snapshot, path, line ?? null, line ?? null, url)
-  return href ? <a href={href} target="_blank" rel="noopener noreferrer"><code>{path}{line ? ':' + line : ''}</code></a> : <code>{path}</code>
-}
-
 function ReadingPlan({ snapshot, files, coverage, reading, documentation, sampleDocumentationFailed, importKey }: {
   snapshot: Snapshot; files: string[]; coverage: string; reading: ReadingFile[]; documentation?: ProjectDocuments
   sampleDocumentationFailed?: boolean
   importKey?: string
 }) {
   const id = snapshot.snapshot_id
-  const { hash, key: navigationKey } = useLocation()
+  const { hash, search, key: navigationKey } = useLocation()
   useEffect(() => {
-    if (['#learn-project', '#learn-structure-title', '#learn-evidence-limits'].includes(hash))
+    if (['#learn-project', '#learn-structure-title', '#learn-evidence-limits', '#getting-started'].includes(hash))
       document.getElementById(hash.slice(1))?.focus()
   }, [hash, navigationKey])
   const evidence = documentationEvidence(documentation, files)
@@ -74,6 +67,7 @@ function ReadingPlan({ snapshot, files, coverage, reading, documentation, sample
   })
   return <div className="page-stack">
     <Heading eyebrow="Learn mode" title={'Learn ' + snapshot.repository}>Get oriented in the saved source and decide what to read next.</Heading>
+    <Link className="self-start" to={{ search, hash: '#getting-started' }} preventScrollReset>Jump to Getting Started</Link>
     <BrowserRoadmap key={id} identity={{ snapshotId: id, repository: snapshot.repository, commit: snapshot.commit_sha, importKey }}
       documented={!!evidence.purpose} files={files} reading={reading} />
     <section className="panel pad stack">
@@ -94,6 +88,7 @@ function ReadingPlan({ snapshot, files, coverage, reading, documentation, sample
         <pre className="project-document-text">{file.text}</pre>
       </details>)}
     </section>
+    <GettingStarted snapshot={snapshot} documents={documentation} />
     <section className="panel pad stack">
       <h2 id="learn-evidence-limits" tabIndex={-1}>What the evidence can establish</h2>
       <p>The saved snapshot shows retained paths, declarations and supported static connections at this commit. A README description records what the author documents.</p>
