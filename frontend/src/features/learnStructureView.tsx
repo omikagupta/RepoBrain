@@ -29,8 +29,11 @@ export function LearnStructure({ id, files, recommended, descriptions, documentL
 }) {
   const [params] = useSearchParams()
   const requestedFile = params.get('file') ?? ''
+  const requestedFolder = params.get('folder') ?? ''
   const selected = files.includes(requestedFile) ? requestedFile : ''
-  const view = folderView(files, selected ? parentFolder(selected) : params.get('folder') ?? '', recommended)
+  const view = folderView(files, selected ? parentFolder(selected) : requestedFolder, recommended)
+  const unavailable = requestedFile && !selected ? 'file'
+    : !selected && requestedFolder !== view.folder ? 'folder' : null
   const heading = useRef<HTMLHeadingElement>(null)
   const connectionHeading = useRef<HTMLHeadingElement>(null)
   const previous = useRef({ folder: view.folder, selected })
@@ -55,6 +58,7 @@ export function LearnStructure({ id, files, recommended, descriptions, documentL
   return <div className="learn-structure">
     <section className="panel pad stack" aria-labelledby="learn-structure-title">
       <h2 id="learn-structure-title">Repository structure</h2>
+      {unavailable && <p className="notice" role="status">The requested {unavailable} is unavailable in this saved snapshot. Choose from the retained files and folders below.</p>}
       <p>Browse the folders and files retained at this commit. The rest of the repository may contain other files.</p>
       {view.folder && <nav className="row" aria-label="Folder navigation">
         <Link to={learnFolderUrl(id, '')}>Repository root</Link>

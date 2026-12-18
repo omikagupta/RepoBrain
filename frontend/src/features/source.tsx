@@ -35,7 +35,8 @@ export function SourcePage({ id }: { id: string }) {
     enabled: selected !== '',
   })
   const learning = publicDemo && params.get('mode') === 'learn'
-  const learnFile = learning ? params.get('learn-file') : null
+  const requestedLearnFile = learning ? params.get('learn-file') : null
+  const learnFile = requestedLearnFile && publicFiles.data?.includes(requestedLearnFile) ? requestedLearnFile : null
   function show(file: string, line?: number) {
     setParams({ path: file, ...(line ? { line: String(line) } : {}), ...(learning ? { mode: 'learn' } : {}),
       ...(learnFile ? { 'learn-file': learnFile } : {}) })

@@ -3,6 +3,18 @@ import { createHash } from 'node:crypto'
 import bundle from '../pages-data/snapshot.json' with { type: 'json' }
 import sampleDocs from '../pages-data/tomli-documentation.json' with { type: 'json' }
 
+test('explains unavailable Learn selections and suppresses invalid Source return links', async ({ page }) => {
+  const base = './#/snapshots/' + bundle.snapshot.snapshot_id
+  for (const [query, kind] of [['folder=missing', 'folder'], ['file=..%2Fmissing.py', 'file']]) {
+    await page.goto(base + '/learn?' + query)
+    await expect(page.getByRole('status').filter({ hasText: 'The requested ' + kind + ' is unavailable' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Repository root', exact: true })).toBeVisible()
+  }
+  await page.goto(base + '/source?path=src%2Ftomli%2F_parser.py&line=13&mode=learn&learn-file=missing.py')
+  await expect(page.getByRole('region', { name: 'Evidence inspector' })).toContainText('from ._re import')
+  await expect(page.getByRole('link', { name: 'Back to file connections in Learn' })).toHaveCount(0)
+})
+
 for (const problem of ['missing', 'invalid', 'wrong commit', 'bad hash'] as const) {
   test('keeps Tomli source usable when bundled documentation is ' + problem, async ({ page }) => {
     await page.route(/\/assets\/tomli-documentation-[^/]+\.js$/, route => {
@@ -393,6 +405,8 @@ test.describe('browser GitHub import', () => {
     await connections.getByRole('link', { name: 'pkg/tools.py', exact: true }).click()
     await expect(connections.getByText(/This file is imported by/).first()).toBeVisible()
     await expect(connections.getByRole('link', { name: /parse_value.*line/ })).toBeVisible()
+    const incoming = connections.getByRole('link', { name: 'Read the import statement pkg/main.py:1', exact: true })
+    await expect(incoming).toHaveAttribute('href', /path=pkg%2Fmain\.py&line=1.*learn-file=pkg%2Ftools\.py/)
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
     await connections.getByRole('link', { name: 'Explore this file in Analyse graph' }).click()
     await expect(page.getByRole('heading', { name: 'Dependency graph', exact: true })).toBeVisible()
