@@ -6,6 +6,45 @@ import { join } from 'node:path'
 import bundle from '../pages-data/snapshot.json' with { type: 'json' }
 import sampleDocs from '../pages-data/tomli-documentation.json' with { type: 'json' }
 
+test('keeps the committed checkbox state while an IndexedDB write is pending', async ({ page }) => {
+  await page.goto('./#/snapshots/' + bundle.snapshot.snapshot_id + '/learn')
+  const roadmap = page.getByRole('region', { name: 'Learning roadmap' })
+  const first = roadmap.getByRole('checkbox', { name: /documented project purpose/ })
+  const second = roadmap.getByRole('checkbox', { name: /saved folders and languages/ })
+  await expect(first).toBeEnabled()
+  await page.evaluate(() => new Promise<void>((resolve, reject) => {
+    const open = indexedDB.open('repobrain-browser')
+    open.onerror = () => reject(open.error)
+    open.onsuccess = () => {
+      const db = open.result
+      const transaction = db.transaction('learning-progress', 'readwrite')
+      const store = transaction.objectStore('learning-progress')
+      let locked = true
+      window.addEventListener('release-roadmap-test-lock', () => { locked = false }, { once: true })
+      function keepAlive() {
+        if (locked) store.get('test-lock').onsuccess = keepAlive
+      }
+      transaction.oncomplete = () => db.close()
+      store.get('test-lock').onsuccess = () => { keepAlive(); resolve() }
+    }
+  }))
+  await first.focus()
+  await page.keyboard.press('Space')
+  await expect(roadmap.getByRole('status')).toContainText('Saving progress')
+  await expect(first).not.toBeChecked()
+  await expect(second).toBeDisabled()
+  await second.dispatchEvent('click')
+  await expect(second).not.toBeChecked()
+  await page.evaluate(() => window.dispatchEvent(new Event('release-roadmap-test-lock')))
+  await expect(first).toBeChecked({ timeout: 6000 })
+  await expect(first).toBeFocused()
+  await second.click()
+  await expect(second).toBeChecked()
+  await page.reload()
+  await expect(first).toBeChecked()
+  await expect(second).toBeChecked()
+})
+
 test('resumes Tomli learning with explicit keyboard-controlled progress', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   const base = './#/snapshots/' + bundle.snapshot.snapshot_id + '/learn'
@@ -63,8 +102,27 @@ test('adds the progress store to a version-one database and restores it after Ch
       request.onerror = () => reject(request.error)
       request.onsuccess = () => { request.result.close(); resolve() }
     }))
+    const blocker = await context.newPage()
+    await blocker.goto(new URL('TOMLI-LICENSE.txt', origin).href)
+    await blocker.evaluate(() => new Promise<void>((resolve, reject) => {
+      const request = indexedDB.open('repobrain-browser', 1)
+      request.onerror = () => reject(request.error)
+      request.onsuccess = () => {
+        Object.defineProperty(window, 'roadmapUpgradeBlocker', { value: request.result })
+        resolve()
+      }
+    }))
     await first.goto(learn)
     const step = first.getByRole('checkbox', { name: /documented project purpose/ })
+    await expect(first.getByRole('alert')).toContainText('Saved progress could not be opened')
+    await expect(step).toBeDisabled()
+    await blocker.close()
+    await first.evaluate(() => new Promise<void>((resolve, reject) => {
+      const open = indexedDB.open('repobrain-browser')
+      open.onerror = () => reject(open.error)
+      open.onsuccess = () => { open.result.close(); resolve() }
+    }))
+    await first.getByRole('button', { name: 'Retry opening progress' }).click()
     await step.click()
     await expect(step).toBeChecked()
     await context.close()
@@ -572,6 +630,13 @@ test.describe('browser GitHub import', () => {
       await expect(step).toBeChecked()
     }
     expect(saved[0]).not.toBe(saved[1])
+    await page.goto('./#/import')
+    await page.getByLabel('Public GitHub repository URL').fill('https://github.com/example/python-project')
+    await page.getByLabel('Branch, tag or commit (optional)').fill(sha)
+    await page.getByRole('button', { name: 'Import and analyse' }).click()
+    await page.getByRole('link', { name: 'Learn this repository' }).click()
+    await expect(page).toHaveURL(saved[0])
+    await expect(step).toBeChecked()
     await page.goto('./#/my-repositories')
     page.once('dialog', dialog => dialog.accept())
     await page.getByRole('button', { name: 'Clear browser storage' }).click()

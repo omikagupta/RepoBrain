@@ -1,6 +1,33 @@
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
+import { createElement } from 'react'
+import { render, screen } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { MemoryRouter } from 'react-router-dom'
 import { validRoadmapProgress } from '../api/browserStorage'
-import { learningSteps } from './browserRoadmap'
+import * as storage from '../api/browserStorage'
+import { pages } from '../api/pages'
+import { BrowserRoadmap, learningSteps } from './browserRoadmap'
+
+test('offers resume and source reading when graph and documentation are unavailable', async () => {
+  const graph = vi.spyOn(pages, 'learnGraph').mockRejectedValue(new Error('Graph unavailable'))
+  const progress = vi.spyOn(storage, 'browserRoadmapProgress').mockResolvedValue([])
+  const client = new QueryClient()
+  try {
+    render(createElement(QueryClientProvider, { client }, createElement(MemoryRouter, null,
+      createElement(BrowserRoadmap, {
+        identity: { snapshotId: 'sample', repository: 'example/sample', commit: 'a'.repeat(40) },
+        documented: false, files: ['entry.py'], reading: [{ path: 'entry.py', line: 3 }],
+      }))))
+    expect(await screen.findByText('Saved connections could not be loaded.')).toBeVisible()
+    expect(screen.getByText('Available documentation did not establish a project purpose.')).toBeVisible()
+    expect(screen.getByRole('link', { name: 'Read entry.py' })).toHaveAttribute('href', expect.stringContaining('line=3'))
+    expect(screen.getByRole('link', { name: 'Resume learning' })).toBeVisible()
+  } finally {
+    client.clear()
+    graph.mockRestore()
+    progress.mockRestore()
+  }
+})
 
 test('includes documented purpose only when established and never manufactures a missing connection', () => {
   const args = ['pinned', '/snapshots/pinned/learn'] as const

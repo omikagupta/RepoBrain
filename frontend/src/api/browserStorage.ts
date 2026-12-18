@@ -9,22 +9,38 @@ const progressStore = 'learning-progress'
 export const browserDatabaseVersion = 2
 export const savedSnapshotLimit = 5
 
+let pendingOpen = Promise.resolve()
+let upgradeBlocked = false
+const blockedUpgrade = () => new Error('Close other RepoBrain tabs and try again.')
+
 function open(): Promise<IDBDatabase> {
+  // Serialize open requests so a blocked upgrade also rejects callers queued behind it.
+  const result = pendingOpen.then(openDatabase)
+  pendingOpen = result.then(() => undefined, () => undefined)
+  return result
+}
+
+function openDatabase(): Promise<IDBDatabase> {
+  if (upgradeBlocked) return Promise.reject(blockedUpgrade())
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(databaseName, browserDatabaseVersion)
     request.onupgradeneeded = ({ oldVersion }) => {
       if (oldVersion === 0) request.result.createObjectStore(storeName, { keyPath: 'key' })
       request.result.createObjectStore(progressStore)
     }
-    request.onerror = () => reject(request.error)
     let blocked = false
+    request.onerror = () => {
+      if (blocked) upgradeBlocked = false
+      reject(request.error)
+    }
     request.onblocked = () => {
       blocked = true
-      reject(new Error('Close other RepoBrain tabs and try again.'))
+      upgradeBlocked = true
+      reject(blockedUpgrade())
     }
     request.onsuccess = () => {
       const db = request.result
-      if (blocked) { db.close(); return }
+      if (blocked) { upgradeBlocked = false; db.close(); return }
       db.onversionchange = () => db.close()
       resolve(db)
     }
@@ -195,10 +211,14 @@ export type RoadmapIdentity = { snapshotId: string; importKey?: string; reposito
 const roadmapKey = (identity: RoadmapIdentity) => identity.importKey
   ? 'import:' + identity.importKey : 'sample:' + identity.repository + ':' + identity.commit
 
-export function validRoadmapProgress(value: unknown, snapshotId: string, stepIds: string[]): string[] {
+function storedRoadmapProgress(value: unknown, snapshotId: string): string[] {
   if (!value || typeof value !== 'object' || !('snapshotId' in value) || value.snapshotId !== snapshotId ||
     !('completed' in value) || !Array.isArray(value.completed) || value.completed.length > 8) return []
-  return [...new Set(value.completed.filter((id): id is string => typeof id === 'string' && stepIds.includes(id)))]
+  return [...new Set(value.completed.filter((id): id is string => typeof id === 'string' && id.length <= 540))]
+}
+
+export function validRoadmapProgress(value: unknown, snapshotId: string, stepIds: string[]): string[] {
+  return storedRoadmapProgress(value, snapshotId).filter(id => stepIds.includes(id))
 }
 
 export async function browserRoadmapProgress(identity: RoadmapIdentity, stepIds: string[],
@@ -218,9 +238,11 @@ export async function browserRoadmapProgress(identity: RoadmapIdentity, stepIds:
         result = validRoadmapProgress(request.result, identity.snapshotId, stepIds)
         if (change === 'reset') { progress.delete(key); result = [] }
         else if (change && stepIds.includes(change.step)) {
+          const hidden = storedRoadmapProgress(request.result, identity.snapshotId).filter(id => !stepIds.includes(id))
           result = result.filter(id => id !== change.step)
           if (change.completed) result.push(change.step)
-          if (result.length) progress.put({ snapshotId: identity.snapshotId, completed: result }, key)
+          const completed = [...result, ...hidden].slice(0, 8)
+          if (completed.length) progress.put({ snapshotId: identity.snapshotId, completed }, key)
           else progress.delete(key)
         }
       }
