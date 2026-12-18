@@ -16,9 +16,8 @@ test('derives only documentation-backed purpose, folder descriptions and support
   expect(evidence.technologies.map(item => [item.name, item.declaration])).toEqual([
     ['React', 'dependencies.react'], ['Vite', 'devDependencies.vite'], ['flit_core', '[build-system].build-backend = flit_core.buildapi'],
   ])
-  expect(evidence.folders).toEqual([
-    { name: 'src', path: 'src/main.py', description: { path: 'README.md', line: 7, text: 'Contains examples of the parser.' } },
-    { name: 'tests', path: 'tests/test_main.py', description: undefined },
+  expect([...evidence.descriptions]).toEqual([
+    ['src', { path: 'README.md', line: 7, text: 'Contains examples of the parser.' }],
   ])
 })
 

@@ -3,6 +3,18 @@ import { createHash } from 'node:crypto'
 import bundle from '../pages-data/snapshot.json' with { type: 'json' }
 import sampleDocs from '../pages-data/tomli-documentation.json' with { type: 'json' }
 
+test('explains unavailable Learn selections and suppresses invalid Source return links', async ({ page }) => {
+  const base = './#/snapshots/' + bundle.snapshot.snapshot_id
+  for (const [query, kind] of [['folder=missing', 'folder'], ['file=..%2Fmissing.py', 'file']]) {
+    await page.goto(base + '/learn?' + query)
+    await expect(page.getByRole('status').filter({ hasText: 'The requested ' + kind + ' is unavailable' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Repository root', exact: true })).toBeVisible()
+  }
+  await page.goto(base + '/source?path=src%2Ftomli%2F_parser.py&line=13&mode=learn&learn-file=missing.py')
+  await expect(page.getByRole('region', { name: 'Evidence inspector' })).toContainText('from ._re import')
+  await expect(page.getByRole('link', { name: 'Back to file connections in Learn' })).toHaveCount(0)
+})
+
 for (const problem of ['missing', 'invalid', 'wrong commit', 'bad hash'] as const) {
   test('keeps Tomli source usable when bundled documentation is ' + problem, async ({ page }) => {
     await page.route(/\/assets\/tomli-documentation-[^/]+\.js$/, route => {
@@ -350,6 +362,7 @@ test.describe('browser GitHub import', () => {
     await expect(page.getByRole('link', { name: 'README.md:3' })).toHaveAttribute('href', 'https://github.com/example/python-project/blob/' + sha + '/README.md#L3')
     await expect(page.getByText('dependencies.react', { exact: true })).toBeVisible()
     await expect(page.getByText('devDependencies.vite', { exact: true })).toBeVisible()
+    await page.getByRole('link', { name: 'pkg/', exact: true }).click()
     await expect(page.getByRole('link', { name: 'README.md:6' })).toBeVisible()
     await page.getByText('Read README.md', { exact: true }).click()
     await expect(page.locator('pre').filter({ hasText: 'javascript:document.title' })).toBeVisible()
@@ -361,6 +374,72 @@ test.describe('browser GitHub import', () => {
     await page.reload()
     await page.getByRole('navigation', { name: 'Repository modes' }).getByRole('link', { name: 'Learn' }).click()
     await expect(page.getByText('dependencies.react', { exact: true })).toBeVisible()
+  })
+
+  test('follows a saved Python import through folders, evidence and related files on mobile', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.getByLabel('Public GitHub repository URL').fill('https://github.com/example/python-project')
+    await page.getByRole('button', { name: 'Import and analyse' }).click()
+    await page.getByRole('link', { name: 'Learn this repository' }).click()
+    const explorer = page.getByRole('region', { name: 'Repository structure' })
+    await explorer.getByRole('link', { name: 'pkg/', exact: true }).focus()
+    await page.keyboard.press('Enter')
+    await expect(explorer.getByRole('heading', { name: 'pkg', exact: true })).toBeFocused()
+    await expect(explorer).toContainText('saved files')
+    await expect(explorer.getByText('No matching folder description in the saved README.')).toBeVisible()
+    await explorer.getByRole('link', { name: 'main.py', exact: true }).focus()
+    await page.keyboard.press('Enter')
+    const connections = page.getByRole('region', { name: 'How files connect' })
+    await expect(connections.getByRole('heading', { name: 'How files connect', exact: true })).toBeFocused()
+    const selected = page.url()
+    await expect(connections.getByText('This file imports', { exact: false })).toBeVisible()
+    await expect(connections.getByRole('link', { name: 'pkg/tools.py', exact: true })).toBeVisible()
+    await connections.getByRole('link', { name: 'Read the import statement pkg/main.py:1', exact: true }).click()
+    await expect(page.getByRole('region', { name: 'Evidence inspector' })).toContainText('from . import tools')
+    await page.goBack()
+    await expect(page).toHaveURL(selected)
+    await page.goForward()
+    await page.getByRole('link', { name: 'Back to file connections in Learn' }).click()
+    await page.reload()
+    await expect(page).toHaveURL(selected)
+    await connections.getByRole('link', { name: 'pkg/tools.py', exact: true }).click()
+    await expect(connections.getByText(/This file is imported by/).first()).toBeVisible()
+    await expect(connections.getByRole('link', { name: /parse_value.*line/ })).toBeVisible()
+    const incoming = connections.getByRole('link', { name: 'Read the import statement pkg/main.py:1', exact: true })
+    await expect(incoming).toHaveAttribute('href', /path=pkg%2Fmain\.py&line=1.*learn-file=pkg%2Ftools\.py/)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+    await connections.getByRole('link', { name: 'Explore this file in Analyse graph' }).click()
+    await expect(page.getByRole('heading', { name: 'Dependency graph', exact: true })).toBeVisible()
+    await expect(page.getByRole('navigation', { name: 'Repository modes' }).getByRole('link', { name: 'Analyse', exact: true }))
+      .toHaveAttribute('aria-current', 'true')
+    await page.getByRole('navigation', { name: 'Repository modes' }).getByRole('link', { name: 'Learn', exact: true }).click()
+    await explorer.getByRole('link', { name: 'bad.py', exact: true }).click()
+    await expect(connections.getByText(/could not establish a supported connection/)).toBeVisible()
+  })
+
+  test('keeps deep mixed-language folder views shallow and file lists bounded', async ({ page }) => {
+    const folder = Array.from({ length: 100 }, () => 'a').join('/')
+    const subset = Object.fromEntries<string>([
+      ['index.ts', 'export const entry = 1;'],
+      ...Array.from({ length: 10 }, (_, index) => [folder + '/file' + index + '.py', 'def saved(): pass\n'] as const),
+    ])
+    await page.route(base + '/git/trees/' + treeSha + '?recursive=1', route => route.fulfill({ json: {
+      truncated: false, tree: [license, ...Object.entries(subset).map(([path, body]) => entry(path, body))],
+    } }))
+    for (const [path, body] of Object.entries(subset)) await page.route(raw + '/' + path, route => route.fulfill({ body }))
+    await page.getByLabel('Public GitHub repository URL').fill('https://github.com/example/python-project')
+    await page.getByRole('button', { name: 'Import and analyse' }).click()
+    await page.getByRole('link', { name: 'Learn this repository' }).click()
+    const explorer = page.getByRole('region', { name: 'Repository structure' })
+    await expect(explorer.getByText('11 saved files · Python, TypeScript')).toBeVisible()
+    await expect(explorer.getByRole('link', { name: 'a/', exact: true })).toHaveCount(1)
+    const target = new URL(page.url())
+    target.hash += '?' + new URLSearchParams({ folder })
+    await page.goto(target.href)
+    await expect(explorer.getByRole('heading', { name: folder })).toBeVisible()
+    await expect(explorer.getByRole('link', { name: /file\d\.py/ })).toHaveCount(8)
+    await explorer.getByText('Show 2 more files').click()
+    await expect(explorer.getByRole('link', { name: /file\d\.py/ })).toHaveCount(10)
   })
 
   test('retains a malformed manifest without treating partial values as framework evidence', async ({ page }) => {

@@ -7,6 +7,7 @@ import { api } from '../api/client'
 import { Busy, Empty, ErrorNotice, EvidencePanel, Heading } from '../ui'
 import { useDemo } from './demo'
 import { useLearningProgress } from './learningProgress'
+import { learnFileUrl } from './learnStructure'
 
 export function SourcePage({ id }: { id: string }) {
   const [params, setParams] = useSearchParams()
@@ -34,8 +35,11 @@ export function SourcePage({ id }: { id: string }) {
     enabled: selected !== '',
   })
   const learning = publicDemo && params.get('mode') === 'learn'
+  const requestedLearnFile = learning ? params.get('learn-file') : null
+  const learnFile = requestedLearnFile && publicFiles.data?.includes(requestedLearnFile) ? requestedLearnFile : null
   function show(file: string, line?: number) {
-    setParams({ path: file, ...(line ? { line: String(line) } : {}), ...(learning ? { mode: 'learn' } : {}) })
+    setParams({ path: file, ...(line ? { line: String(line) } : {}), ...(learning ? { mode: 'learn' } : {}),
+      ...(learnFile ? { 'learn-file': learnFile } : {}) })
   }
   function open(file: string) {
     show(file)
@@ -51,6 +55,7 @@ export function SourcePage({ id }: { id: string }) {
   }
   return <div className="page-stack">
     <Heading eyebrow="Snapshot" title="Source explorer">Choose a file to read its numbered lines at the saved commit.</Heading>
+    {learnFile && <Link className="button quiet self-start" to={learnFileUrl(id, learnFile)}>Back to file connections in Learn</Link>}
     <div className="graph-layout">
       <section className="panel">
         <div className="panel-title"><FileCode2 size={16} /><h2>Source files</h2></div>

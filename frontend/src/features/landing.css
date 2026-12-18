@@ -71,3 +71,16 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.learn-structure {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  gap: 1rem;
+  align-items: start;
+  overflow-wrap: anywhere;
+}
+.learn-options { display: grid; gap: 0.45rem; padding: 0; list-style: none; }
+.learn-options li { display: grid; gap: 0.25rem; padding-block: 0.4rem; border-bottom: 1px solid var(--border); }
+.learn-options a { text-decoration: underline; text-underline-offset: 0.18em; }
+.learn-options a[aria-current] { color: var(--accent); font-weight: 700; }
+.learn-structure :is(h2, h3):focus { outline: 2px solid var(--accent); outline-offset: 3px; }
+@media (max-width: 800px) { .learn-structure { grid-template-columns: minmax(0, 1fr); } }
