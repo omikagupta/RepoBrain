@@ -314,6 +314,29 @@ write imported progress after its snapshot is deleted.
 Inspect the separate IndexedDB stores to see which record changed. Reopen a
 different repository or commit and compare its checkbox state.
 
+### Read documented setup and contribution instructions
+
+`GettingStarted` in `frontend/src/features/gettingStarted.tsx` receives the
+verified documentation already loaded by Learn. `projectGuidance` in
+`frontend/src/api/projectGuidance.ts` matches a small allowlist of Markdown
+headings in retained README and CONTRIBUTING files. It keeps the original
+line numbers and shows up to six setup sections and six contribution
+sections. Each excerpt has at most three consecutive plain-text lines.
+Different documented instructions get separate entries and citations.
+Manifest fields, unsupported headings and unretained docs provide no
+setup conclusions.
+
+Code examples stay in the pinned document. The page links to the exact
+source range and asks readers to review its effects before copying or
+running anything. `DocumentLink` validates the generated GitHub URL
+against the repository and commit. The section never fetches embedded
+images or follows links from imported markup.
+
+**Exercise** — Open Tomli in public Learn and jump to Getting Started.
+Check the installation heading at README line 48 and its example at line
+51. Switch to an older saved import without documentation and compare
+the unavailable-evidence message.
+
 ### Browse folders and trace a saved connection
 
 In public Learn mode, `LearnStructure` in
