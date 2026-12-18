@@ -1,4 +1,5 @@
 import { ArrowRight, BookOpen, FileCode2, Network, Search } from 'lucide-react'
+import { useEffect } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { importedSnapshot } from '../api/pages'
 import type { Snapshot } from '../api/contracts'
@@ -11,6 +12,7 @@ import { sourceCitation } from './learningPath'
 import { useSample } from './sampleWorkspace'
 import { learnFileUrl } from './learnStructure'
 import { LearnStructure } from './learnStructureView'
+import { BrowserRoadmap } from './browserRoadmap'
 
 export function PublicModeNavigation({ id }: { id: string }) {
   const { pathname, search } = useLocation()
@@ -54,11 +56,17 @@ function DocumentLink({ snapshot, path, line }: { snapshot: Snapshot; path: stri
   return href ? <a href={href} target="_blank" rel="noopener noreferrer"><code>{path}{line ? ':' + line : ''}</code></a> : <code>{path}</code>
 }
 
-function ReadingPlan({ snapshot, files, coverage, reading, documentation, sampleDocumentationFailed }: {
+function ReadingPlan({ snapshot, files, coverage, reading, documentation, sampleDocumentationFailed, importKey }: {
   snapshot: Snapshot; files: string[]; coverage: string; reading: ReadingFile[]; documentation?: ProjectDocuments
   sampleDocumentationFailed?: boolean
+  importKey?: string
 }) {
   const id = snapshot.snapshot_id
+  const { hash, key: navigationKey } = useLocation()
+  useEffect(() => {
+    if (['#learn-project', '#learn-structure-title', '#learn-evidence-limits'].includes(hash))
+      document.getElementById(hash.slice(1))?.focus()
+  }, [hash, navigationKey])
   const evidence = documentationEvidence(documentation, files)
   const warning = documentation?.unavailable
   const reimport = '/import?' + new URLSearchParams({
@@ -66,8 +74,10 @@ function ReadingPlan({ snapshot, files, coverage, reading, documentation, sample
   })
   return <div className="page-stack">
     <Heading eyebrow="Learn mode" title={'Learn ' + snapshot.repository}>Get oriented in the saved source and decide what to read next.</Heading>
+    <BrowserRoadmap key={id} identity={{ snapshotId: id, repository: snapshot.repository, commit: snapshot.commit_sha, importKey }}
+      documented={!!evidence.purpose} files={files} reading={reading} />
     <section className="panel pad stack">
-      <h2>Project overview</h2>
+      <h2 id="learn-project" tabIndex={-1}>Project overview</h2>
       {sampleDocumentationFailed ? <p className="notice" role="status">The prepared Tomli documentation could not be loaded or verified. You can still read the saved source.</p>
         : warning ? <p className="notice" role="status">{documentationWarnings[warning]} Verified source was saved. <Link to={reimport}>Re-import this pinned commit</Link> to retry documentation later.</p>
         : evidence.purpose ? <div className="stack">
@@ -83,6 +93,11 @@ function ReadingPlan({ snapshot, files, coverage, reading, documentation, sample
         <p><DocumentLink snapshot={snapshot} path={path} /></p>
         <pre className="project-document-text">{file.text}</pre>
       </details>)}
+    </section>
+    <section className="panel pad stack">
+      <h2 id="learn-evidence-limits" tabIndex={-1}>What the evidence can establish</h2>
+      <p>The saved snapshot shows retained paths, declarations and supported static connections at this commit. A README description records what the author documents.</p>
+      <p>Missing files, runtime behavior and undocumented design decisions require more evidence. A checked step records your progress through the roadmap.</p>
     </section>
     <section className="panel pad stack">
       <h2>Technologies</h2>
@@ -133,7 +148,7 @@ export function PublicLearn({ snapshot, shippedSample }: { snapshot: Snapshot; s
   const imported = importedSnapshot(snapshot.snapshot_id)
   if (!imported) return <Empty>This snapshot is no longer available. Reopen it from My repositories or import it again.</Empty>
   const guide = browserGuide(imported)
-  return <ReadingPlan snapshot={snapshot} files={Object.keys(imported.files).sort()}
+  return <ReadingPlan snapshot={snapshot} files={Object.keys(imported.files).sort()} importKey={imported.key}
     documentation={imported.documentation}
     coverage={guide.languages.map(([language, count]) => language + ' (' + count + ')').join(', ')}
     reading={guide.suggestions.map(file => ({
