@@ -31,8 +31,11 @@ function headingLabel(line: string) {
     .replace(/<a name="[a-z\d-]+"><\/a>$/i, '').trim().toLowerCase() }
 }
 
+const commandStart = /^\s*(?:npm|npx|pnpm|yarn|pip\d*|pipx|uv|python\d*|pytest|make|cmake|cargo|go|mvn|gradle|docker|git|node|deno|bun|bash|sh|pwsh|powershell|cd|chmod|chown|rm|rmdir|del|eval)\b/
+
 function plainProse(line: string) {
   return /^ {0,3}[\p{L}\p{N}]/u.test(line) && line.length <= 240 &&
+    !commandStart.test(line) &&
     !/[<>[\]\x60$\\|;&\u202a-\u202e\u2066-\u2069]/.test(line) &&
     !/(?:https?:|www\.|javascript:|data:)/i.test(line) &&
     !/\b(?:sudo|doas|curl|wget|bash|sh|powershell|chmod|chown|rm|rmdir|del|eval|token|password|secret|credential|api.key)\b|\b(?:pip|npm|uv|apt|brew|yarn|pnpm|docker|git|python)\s+(?:install|add|run|exec|clone|push|reset|-m)\b/i.test(line)
@@ -66,7 +69,7 @@ function sections(path: string, text: string, contributing: boolean) {
       if (line.toLowerCase().includes('</' + htmlTag + '>')) htmlTag = undefined
       continue
     }
-    const tag = /^\s*<(script|style|pre|textarea|div|table|details|blockquote|iframe|section)\b/i.exec(line)?.[1]?.toLowerCase()
+    const tag = /^\s*<(script|style|pre|textarea|div|table|details|blockquote|iframe|section|form|object|template|svg|math|xmp|noscript)\b/i.exec(line)?.[1]?.toLowerCase()
     if (tag) {
       if (!line.toLowerCase().includes('</' + tag + '>')) htmlTag = tag
       continue
@@ -94,7 +97,7 @@ function sections(path: string, text: string, contributing: boolean) {
       excerptClosed = !!current.excerpt
       continue
     }
-    if (/^(?: {4}|\t)\S/.test(line) || /[\x60<>]|\b(?:sudo|curl|wget|password|credential|token)\b/i.test(line)) {
+    if (commandStart.test(line) || /^(?: {4}|\t)\S/.test(line) || /[\x60<>]|\b(?:sudo|curl|wget|password|credential|token)\b/i.test(line)) {
       current.command ??= { start: number, end: number }
     }
     if (excerptClosed) continue

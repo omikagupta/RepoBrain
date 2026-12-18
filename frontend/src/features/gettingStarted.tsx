@@ -32,6 +32,7 @@ export function GettingStarted({ snapshot, documents }: { snapshot: Identity; do
     <h2 id="getting-started" tabIndex={-1}>Getting Started</h2>
     {guidance ? <>
       <p>These excerpts come from the pinned documentation. RepoBrain has not run or tested the instructions.</p>
+      <p>Additional instructions may be in files or links outside the retained documentation. Open the pinned documents to see the references in context.</p>
       <h3>Documented setup</h3>
       {guidance.setup.length ? <GuidanceList entries={guidance.setup} snapshot={snapshot} />
         : <p>Setup instructions were not established from the retained documentation.</p>}

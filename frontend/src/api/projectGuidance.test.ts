@@ -6,6 +6,26 @@ const files = (input: Record<string, string>) => ({
   commitSha, files: Object.fromEntries(Object.entries(input).map(([path, text]) => [path, { text, sha256: 'b'.repeat(64) }])),
 })
 
+test('keeps nested testing in its contribution branch and resets at a setup sibling', () => {
+  const data = files({ 'README.md': '## Contributing\n### Local conventions\n#### Testing\nTest changes before submitting.\n' +
+    '### Pull requests\nDescribe the change.\n## Installation\nUse a dedicated environment.\n' +
+    '## Team notes\n### Testing\nCheck the installed application.' })
+  const guide = projectGuidance(data, commitSha)!
+  expect(guide.contribution.map(entry => [entry.title, entry.heading])).toEqual([
+    ['Contributing', 1], ['Testing', 3], ['Pull requests', 5],
+  ])
+  expect(guide.setup.map(entry => [entry.title, entry.heading])).toEqual([['Installation', 7], ['Testing', 10]])
+})
+
+test('cites bare command examples without quoting them, including unsupported HTML containers', () => {
+  const data = files({ 'README.md': '## Testing\nnpm test\npython tooling.py\n\n<form>\n## Installation\nHidden text\n</form>' })
+  const guide = projectGuidance(data, commitSha)!
+  expect(guide.setup).toEqual([expect.objectContaining({
+    title: 'Testing', heading: 1, command: { start: 2, end: 2 },
+  })])
+  expect(guide.setup[0].excerpt).toBeUndefined()
+})
+
 test('maps exact pinned-installation and contribution ranges while keeping fenced commands source-only', () => {
   const data = files({
     'README.md': '## Installation<a name="installation"></a>\r\n\r\n' +
