@@ -4,8 +4,10 @@ RepoBrain helps developers explore unfamiliar codebases by finding where code is
 
 **[Try the public demo](https://omikagupta.github.io/RepoBrain/)** · [Run locally](#run-the-repobrain-workspace) · [Engineering audit](docs/engineering-release-review.md) · [Mastery guide](docs/project-mastery-guide.md)
 
-Open **Explore a sample project** for Tomli. Read the parser, follow an import,
-or search for `parse_value`. **Import a GitHub repository** runs the same
+Open **Explore a sample project** for Tomli. Use **Learn** for the project
+overview, source-backed connections, Getting Started and a roadmap with
+browser-local progress. Use **Analyse** to search for `parse_value` or
+explore the static graph. **Import a GitHub repository** runs the same
 reading workflow on a bounded set of public Python, JavaScript, TypeScript,
 Java, C or C++ files. It needs no account, API key or RepoBrain backend.
 
@@ -16,12 +18,15 @@ Java, C or C++ files. It needs no account, API key or RepoBrain backend.
 | | Public browser demo | Local/private full stack |
 | --- | --- | --- |
 | Input | Prepared Tomli or a bounded public GitHub import | Persistent Python projects and eligible local private ZIP imports |
-| Explore | Guided reading, pinned source, keyword search and static neighborhoods | Adds Graph Studio paths/export, learning progress, bookmarks and four retrieval modes |
-| Storage and AI | IndexedDB in the current browser; no AI provider | PostgreSQL; optional local-operator generation with citation validation |
+| Explore | Guided reading, setup citations, pinned source, keyword search and static neighborhoods | Adds Graph Studio paths/export, workspace-linked learning, bookmarks and four retrieval modes |
+| Storage and AI | IndexedDB snapshots and roadmap progress in this browser | PostgreSQL with optional local-operator generation and citation validation |
 
 The public graph describes declarations and supported static relationships
 among retained files. Incomplete coverage, unsupported syntax, and runtime
 behavior limit what a graph can establish.
+Deleting an import removes its browser-local roadmap progress.
+See the [V2 public release audit](docs/v2-public-release-audit.md) for
+browser coverage, measured timings, screenshots and outstanding checks.
 
 ## System architecture
 

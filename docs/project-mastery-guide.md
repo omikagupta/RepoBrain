@@ -247,6 +247,13 @@ establishes about the saved files.
 
 ## Browser import and analysis
 
+For a reproducible beginner walkthrough, open the Tomli sample, follow a
+static import to its pinned source, switch to Analyse, then return to Learn
+and resume an unchecked step. Getting Started links to documented setup
+evidence. The browser records only progress you mark. See the
+[V2 public release audit](v2-public-release-audit.md) for the exact
+walkthrough commands, screenshots and measured browser results.
+
 The public site opens at Home. Explore repositories uses `/import`, My
 repositories uses `/my-repositories`, and Help uses `/help`. Both the importer
 and saved library use `GitHubImportPage` in
