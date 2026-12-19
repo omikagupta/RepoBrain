@@ -6,6 +6,7 @@ import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { performance } from 'node:perf_hooks'
+import { URL } from 'node:url'
 import { chromium, firefox, webkit } from 'playwright'
 
 const base = process.env.REPOBRAIN_AUDIT_URL ?? 'https://omikagupta.github.io/RepoBrain/'
@@ -98,7 +99,7 @@ async function sampleJourney(page, label, audit, diagnostics) {
   await page.reload()
   await step.waitFor()
   assert.equal(await step.isChecked(), true)
-  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false)
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false)
   assert.deepEqual(outside, [])
   if (diagnostics) {
     const session = await page.context().newCDPSession(page)
