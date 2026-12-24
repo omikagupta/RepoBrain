@@ -27,6 +27,8 @@ behavior limit what a graph can establish.
 Deleting an import removes its browser-local roadmap progress.
 See the [V2 public release audit](docs/v2-public-release-audit.md) for
 browser coverage, measured timings, screenshots and outstanding checks.
+The [live deployment recheck](docs/v2-public-release-audit.md#live-deployment-recheck)
+records the deployed commit and the latest desktop and mobile-width results.
 
 ## System architecture
 

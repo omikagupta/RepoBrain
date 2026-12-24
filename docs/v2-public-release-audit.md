@@ -170,3 +170,46 @@ limits, storage faults, mixed-language analysis and graph coverage. Timings
 above are from the live walkthrough. Resume claims should use the public
 features verified here and the separate evidence in
 [resume bullets](resume-bullets.md) for local infrastructure and benchmark work.
+
+## Live deployment recheck
+
+GitHub’s Pages deployment metadata identified main commit
+`cfcdbc25d8b85d7cebfd9449b881dded648f541e`, the approved PR #51 merge.
+The verify and deploy jobs passed, as did frontend and backend CI for
+the same SHA. [Pages workflow](https://github.com/omikagupta/RepoBrain/actions/runs/50504083761) ·
+[Frontend and backend workflow](https://github.com/omikagupta/RepoBrain/actions/runs/50504083759)
+
+The same audit script passed on the deployed URL in fresh unauthenticated
+Chrome 159.0.8154.113 profiles. Desktop and 390 px mobile-width checks
+covered Tomli, Learn and Analyse, keyword search, exact import evidence,
+the graph canvas, Getting Started, and progress after refresh. The
+desktop real Black import also verified browser restart, deletion and
+preservation of Tomli's separate progress. The bundled sample journey
+made zero cross-origin requests. The eight scoped axe scans reported
+zero violations.
+
+| Chrome viewport | Home cold | Home warm | Sample Learn | Graph page | Graph canvas |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Desktop | 5,130 ms | 89 ms | 1,036 ms | 910 ms | 243 ms |
+| 390 px | 1,054 ms | 186 ms | 532 ms | 907 ms | 125 ms |
+
+The real Black import completed in 26,038 ms. Chrome reported a
+53,620,564-byte JavaScript heap sample after the sample walkthrough and
+an origin storage usage estimate of 351,317 bytes after the import.
+These are single observations under uncontrolled network conditions.
+The 30-second fetch deadline remains a practical limit on slower
+connections. The baseline table above retains its original observations.
+
+The production npm audit continued to report zero advisories. The full
+audit reported a high-severity parse5 advisory through jsdom, used here
+for local and CI unit tests, and the existing low-severity minimatch
+advisory in the lint dependency tree. npm's proposed jsdom fix is a
+major test-tool upgrade. Keep that maintenance separate from Pages
+deployment verification.
+[parse5 advisory](https://github.com/advisories/GHSA-wp8c-jm64-5g84) ·
+[minimatch advisory](https://github.com/advisories/GHSA-3924-r96c-gp9w)
+
+The recheck supports **GO** for the Pages educational demo at ₹0/month
+and **NO-GO** for public full-stack SaaS. GitHub Pages continues to meet
+the static hosting requirements. The outstanding manual accessibility,
+WebKit, physical-device Safari and storage exhaustion checks still apply.
